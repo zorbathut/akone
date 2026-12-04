@@ -56,6 +56,10 @@ use shuhari_core::session::{
     SessionOutlook, SessionStatus, SessionWritten,
 };
 use shuhari_core::settings::{Settings, SettingsChange};
+use shuhari_core::stats::{
+    Stats, StatsAmount, StatsButtons, StatsCalendarLocal, StatsDurations, StatsKinds, StatsPassed,
+    StatsRetentionWindow, StatsScope,
+};
 use shuhari_core::store::{AnkiImportReplace, DeckImportDone, Store, StoreBackup, StoreOpenMode};
 use shuhari_core::store_event::{EventRecord, event_export_jsonl};
 use shuhari_core::store_file::{FileKind, FileRef};
@@ -195,6 +199,14 @@ enum Command {
         /// Show this card in full, as `anki:<id>` or the bare Anki id.
         #[arg(long)]
         card: Option<String>,
+    },
+    /// Show the statistics of the collection, or of one deck and the decks under it, as tables: today, the cards by state, the model's view of them, reviews and study time by day, true retention, the answer buttons, the hours and the cards started, local days by this machine's time zone. Writes nothing to the log.
+    Stats {
+        #[command(flatten)]
+        data: DataDir,
+        /// The deck, by its full name (`Parent::Child`); the whole collection without.
+        #[arg(long)]
+        deck: Option<String>,
     },
     /// Show the model's view of one card now.
     Predict {
@@ -3286,6 +3298,402 @@ fn browse_run(data: &DataDir, query: &str, limit: u64) -> Result<(), Failure> {
     stdout_write(&out)
 }
 
+/// A local day (`StatsCalendar::day`) as a date.
+fn stats_day_text(day: i32) -> String {
+    chrono::NaiveDate::default()
+        .checked_add_signed(chrono::TimeDelta::days(i64::from(day)))
+        .map_or_else(|| format!("day {day}"), |date| date.to_string())
+}
+
+fn stats_minutes(ms: i64) -> String {
+    format!("{:.1}", ms as f64 / 60_000.0)
+}
+
+fn stats_percent(part: u64, whole: u64) -> String {
+    if whole == 0 {
+        "-".to_string()
+    } else {
+        format!("{:.1}%", part as f64 * 100.0 / whole as f64)
+    }
+}
+
+fn stats_amounts(kinds: &StatsKinds) -> [StatsAmount; 5] {
+    [
+        kinds.learn,
+        kinds.relearn,
+        kinds.young,
+        kinds.mature,
+        kinds.early,
+    ]
+}
+
+fn stats_kinds_sum(a: &StatsKinds, b: &StatsKinds) -> [StatsAmount; 5] {
+    let (a, b) = (stats_amounts(a), stats_amounts(b));
+    std::array::from_fn(|at| StatsAmount {
+        reviews: a[at].reviews + b[at].reviews,
+        study_ms: a[at].study_ms + b[at].study_ms,
+    })
+}
+
+fn stats_kinds_line(amounts: &[StatsAmount; 5]) -> String {
+    let reviews: u64 = amounts.iter().map(|amount| amount.reviews).sum();
+    let study_ms: i64 = amounts.iter().map(|amount| amount.study_ms).sum();
+    format!(
+        "{reviews} reviews, {} min (learn {}, relearn {}, young {}, mature {}, early {})",
+        stats_minutes(study_ms),
+        amounts[0].reviews,
+        amounts[1].reviews,
+        amounts[2].reviews,
+        amounts[3].reviews,
+        amounts[4].reviews
+    )
+}
+
+fn stats_passed_text(passed: &StatsPassed) -> String {
+    let all = passed.passed + passed.failed;
+    format!(
+        "{}/{all} {}",
+        passed.passed,
+        stats_percent(passed.passed, all)
+    )
+}
+
+fn stats_retention_line(out: &mut String, name: &str, window: &StatsRetentionWindow) {
+    out_line!(
+        out,
+        "  {name:<10} {:>18} {:>18} {:>18} {:>18}  {}",
+        stats_passed_text(&window.anki.young),
+        stats_passed_text(&window.anki.mature),
+        stats_passed_text(&window.shuhari.young),
+        stats_passed_text(&window.shuhari.mature),
+        if window.predicted_reviews == 0 {
+            "-".to_string()
+        } else {
+            format!(
+                "{:.1}%",
+                window.predicted_sum * 100.0 / window.predicted_reviews as f64
+            )
+        }
+    );
+}
+
+fn stats_buttons_line(out: &mut String, name: &str, buttons: &StatsButtons) {
+    let presses = [
+        buttons.again,
+        buttons.hard,
+        buttons.good,
+        buttons.easy,
+        buttons.stuck,
+    ];
+    let cells: Vec<String> = presses
+        .iter()
+        .map(|presses| match presses.guessed {
+            0 => presses.pressed.to_string(),
+            guessed => format!("{} ({guessed} guessed)", presses.pressed),
+        })
+        .collect();
+    out_line!(
+        out,
+        "  {name:<8} {}",
+        cells
+            .iter()
+            .map(|cell| format!("{cell:>18}"))
+            .collect::<String>()
+    );
+}
+
+/// Cards by duration, in a few spans of days.
+fn stats_durations_line(out: &mut String, name: &str, durations: &StatsDurations) {
+    let spans: [(i64, i64, &str); 6] = [
+        (0, 1, "<1d"),
+        (1, 7, "1-7d"),
+        (7, 21, "7-21d"),
+        (21, 90, "21-90d"),
+        (90, 365, "90d-1y"),
+        (365, i64::MAX, ">=1y"),
+    ];
+    let cells: Vec<String> = spans
+        .iter()
+        .map(|(first, end, label)| {
+            let count: u64 = durations
+                .days
+                .range(*first..*end)
+                .map(|(_, count)| count)
+                .sum();
+            format!("{label} {count}")
+        })
+        .collect();
+    out_line!(
+        out,
+        "  {name}: {}, beyond the horizon {}",
+        cells.join(", "),
+        durations.beyond
+    );
+}
+
+/// The statistics as tables; `deck` when they are of one deck.
+fn stats_text(stats: &Stats, deck: bool) -> String {
+    let mut out = String::new();
+    let today = stats.today.day;
+    let none = Default::default();
+    let day_of = |day: i32| stats.days.get(&day).unwrap_or(&none);
+    let today_stats = day_of(today);
+    out_line!(
+        out,
+        "today, {}: {}",
+        stats_day_text(today),
+        stats_kinds_line(&stats_kinds_sum(&today_stats.anki, &today_stats.shuhari))
+    );
+    out_line!(
+        out,
+        "last 24 hours{}: {} reviews, {} min",
+        if deck {
+            " of this deck's cards"
+        } else {
+            ", as Home counts them"
+        },
+        stats.today.rolling.reviews,
+        stats_minutes(stats.today.rolling.study_ms)
+    );
+    let counts = &stats.card_counts;
+    out_line!(
+        out,
+        "cards: {} (new {}, learning {}, relearning {}, young {}, mature {}, reset {}, unscheduled {}, suspended {}, in Anki {}, cannot be shown {})",
+        counts.total(),
+        counts.new,
+        counts.learning,
+        counts.relearning,
+        counts.young,
+        counts.mature,
+        counts.reset,
+        counts.unscheduled,
+        counts.suspended,
+        counts.anki,
+        counts.unsupported
+    );
+    if stats.cards_unusable > 0 {
+        out_line!(
+            out,
+            "cards whose history cannot be used, their Shuhari study counted only in the last 24 hours: {}",
+            stats.cards_unusable
+        );
+    }
+    match &stats.model {
+        None => out_line!(
+            out,
+            "model: none in use, so no intervals, stability, difficulty, recall or due dates"
+        ),
+        Some(model) => {
+            out_line!(
+                out,
+                "model: {} of the {} cards have a memory; recall now {} on average, {:.1} cards known",
+                model.cards,
+                counts.total(),
+                if model.cards == 0 {
+                    "-".to_string()
+                } else {
+                    format!("{:.1}%", model.recall_sum * 100.0 / model.cards as f64)
+                },
+                model.recall_sum
+            );
+            let ahead = |days: i32| -> u64 {
+                model
+                    .due
+                    .ahead
+                    .range(..today.saturating_add(days))
+                    .map(|(_, count)| count)
+                    .sum()
+            };
+            out_line!(
+                out,
+                "  due: {} below the threshold already, {} more today, {} within 7 days, {} within 30 days, {} later, {} learning or returning from a lapse",
+                model.due.backlog.values().sum::<u64>(),
+                ahead(1),
+                ahead(7),
+                ahead(30),
+                model
+                    .due
+                    .ahead
+                    .range(today.saturating_add(30)..)
+                    .map(|(_, count)| count)
+                    .sum::<u64>()
+                    + model.due.later,
+                model.due.returning
+            );
+            stats_durations_line(&mut out, "intervals", &model.intervals);
+            stats_durations_line(&mut out, "stability (to 90% recall)", &model.stability);
+            let difficulty: Vec<String> = (1..10)
+                .map(|whole| {
+                    let count: u64 = model
+                        .difficulty
+                        .range(whole * 10..whole * 10 + 10)
+                        .map(|(_, count)| count)
+                        .sum();
+                    format!("{whole}: {count}")
+                })
+                .collect();
+            out_line!(out, "  difficulty: {}", difficulty.join(", "));
+            let recall: Vec<String> = [(0, 70), (70, 80), (80, 90), (90, 95), (95, 100)]
+                .iter()
+                .map(|(first, end)| {
+                    let count: u64 = model
+                        .retrievability
+                        .range(first..end)
+                        .map(|(_, count)| count)
+                        .sum();
+                    format!("{first}-{end}%: {count}")
+                })
+                .collect();
+            out_line!(out, "  recall now: {}", recall.join(", "));
+        }
+    }
+    out_line!(out, "reviews and minutes by day, last 30 days:");
+    out_line!(
+        out,
+        "  {:<10} {:<8} {:>6} {:>8} {:>6} {:>6} {:>6} {:>8}",
+        "date",
+        "source",
+        "learn",
+        "relearn",
+        "young",
+        "mature",
+        "early",
+        "minutes"
+    );
+    for (day, stats_day) in stats
+        .days
+        .range(today.saturating_sub(29)..today.saturating_add(1))
+    {
+        for (source, kinds) in [("Anki", &stats_day.anki), ("Shuhari", &stats_day.shuhari)] {
+            let amounts = stats_amounts(kinds);
+            if amounts
+                .iter()
+                .all(|amount| *amount == StatsAmount::default())
+            {
+                continue;
+            }
+            out_line!(
+                out,
+                "  {:<10} {source:<8} {:>6} {:>8} {:>6} {:>6} {:>6} {:>8}",
+                stats_day_text(*day),
+                amounts[0].reviews,
+                amounts[1].reviews,
+                amounts[2].reviews,
+                amounts[3].reviews,
+                amounts[4].reviews,
+                stats_minutes(amounts.iter().map(|amount| amount.study_ms).sum())
+            );
+        }
+    }
+    let mut anki = StatsKinds::default();
+    let mut shuhari = StatsKinds::default();
+    for stats_day in stats.days.values() {
+        for (total, kinds) in [
+            (&mut anki, &stats_day.anki),
+            (&mut shuhari, &stats_day.shuhari),
+        ] {
+            *total = {
+                let sum = stats_kinds_sum(total, kinds);
+                StatsKinds {
+                    learn: sum[0],
+                    relearn: sum[1],
+                    young: sum[2],
+                    mature: sum[3],
+                    early: sum[4],
+                }
+            };
+        }
+    }
+    out_line!(
+        out,
+        "all history: Anki {}; Shuhari {}",
+        stats_kinds_line(&stats_amounts(&anki)),
+        stats_kinds_line(&stats_amounts(&shuhari))
+    );
+    out_line!(out, "true retention (passed/reviews):");
+    out_line!(
+        out,
+        "  {:<10} {:>18} {:>18} {:>18} {:>18}  {}",
+        "",
+        "Anki young",
+        "Anki mature",
+        "Shuhari young",
+        "Shuhari mature",
+        "Shuhari predicted"
+    );
+    let retention = &stats.retention;
+    for (name, window) in [
+        ("today", &retention.today),
+        ("yesterday", &retention.yesterday),
+        ("7 days", &retention.week),
+        ("30 days", &retention.month),
+        ("365 days", &retention.year),
+        ("all", &retention.all),
+    ] {
+        stats_retention_line(&mut out, name, window);
+    }
+    for (window, name) in [
+        (&stats.windows.month, "last 30 days"),
+        (&stats.windows.quarter, "last 90 days"),
+        (&stats.windows.year, "last 365 days"),
+        (&stats.windows.all, "all history"),
+    ] {
+        out_line!(out, "answer buttons, {name}:");
+        out_line!(
+            out,
+            "  {:<8} {:>18}{:>18}{:>18}{:>18}{:>18}",
+            "",
+            "Again",
+            "Hard",
+            "Good",
+            "Easy",
+            "Stuck"
+        );
+        stats_buttons_line(&mut out, "learning", &window.buttons.learn);
+        stats_buttons_line(&mut out, "young", &window.buttons.young);
+        stats_buttons_line(&mut out, "mature", &window.buttons.mature);
+    }
+    let window = &stats.windows.month;
+    out_line!(out, "hours, last 30 days (reviews, passed):");
+    for (hour, figures) in window.hours.iter().enumerate() {
+        if figures.reviews > 0 {
+            out_line!(
+                out,
+                "  {hour:02}:00 {:>6} {:>7}",
+                figures.reviews,
+                stats_percent(figures.passed, figures.reviews)
+            );
+        }
+    }
+    let started: u64 = stats
+        .started
+        .range(today.saturating_sub(29)..today.saturating_add(1))
+        .map(|(_, count)| count)
+        .sum();
+    out_line!(
+        out,
+        "cards started (first reviewed): {started} in the last 30 days, {} in all",
+        stats.started.values().sum::<u64>()
+    );
+    out
+}
+
+fn stats_run(data: &DataDir, deck: Option<&str>) -> Result<(), Failure> {
+    let mut session = session_open(data, StoreOpenMode::ReadOnly)?;
+    let scope = match deck {
+        None => StatsScope::Collection,
+        Some(name) => {
+            let decks = session.store().index()?.decks()?;
+            let deck = decks.iter().find(|deck| deck.name_human() == name).ok_or_else(|| {
+                Failure::User(format!("the collection has no deck named {name:?} (a deck under another is named with `::`, as `Parent::Child`)"))
+            })?;
+            StatsScope::Deck { deck_id: deck.id }
+        }
+    };
+    let stats = session.stats(scope, &StatsCalendarLocal)?;
+    stdout_write(&stats_text(&stats, deck.is_some()))
+}
+
 fn grade_text(grade: Grade) -> &'static str {
     match grade {
         Grade::Again => "Again",
@@ -3634,6 +4042,7 @@ fn run(command: &Command) -> Result<(), Failure> {
             Some(card) => browse_card_run(data, card),
             None => browse_run(data, query.as_deref().unwrap_or(""), *limit),
         },
+        Command::Stats { data, deck } => stats_run(data, deck.as_deref()),
         Command::Predict { data, card } => predict_run(data, card),
         Command::ReviewOnce {
             data,
