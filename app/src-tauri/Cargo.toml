@@ -16,7 +16,7 @@ tauri-build = { version = "2.7.4", features = [] }
 
 [dependencies]
 chrono = "0.4.45"
-shuhari-core = { version = "0.1.0", path = "../../core" }
+shuhari-core = { version = "0.1.0", path = "../../core", features = ["local-calendar"] }
 shuhari-sync = { version = "0.1.0", path = "../../sync" }
 getrandom = "0.4.3"
 schemars = "1.2.3"
@@ -55,6 +55,6 @@ cairo-rs = { version = "0.18.5", features = ["png"] }
 webkit2gtk = { version = "=2.0.2", features = ["v2_40"] }
 
 [dev-dependencies]
-shuhari-core = { version = "0.1.0", path = "../../core", features = ["test-support"] }
+shuhari-core = { version = "0.1.0", path = "../../core", features = ["local-calendar", "test-support"] }
 shuhari-server = { version = "0.1.0", path = "../../server" }
 tempfile = "3.27.0"

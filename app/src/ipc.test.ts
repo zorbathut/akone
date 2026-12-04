@@ -4,6 +4,7 @@ import { ErrorBoundary, ErrorCommand, type Invoke, ipcCreate } from "./ipc";
 import { browseCardFixture, browseFoundFixture, browseRowFixture } from "./test-support/browse";
 import { deckImportPlanFixture, importSummaryFixture } from "./test-support/deck-import";
 import { efficiencyReadyFixture, indicatorFixture } from "./test-support/indicator";
+import { statsFixture } from "./test-support/stats";
 
 function invokeReturning(value: unknown): Invoke {
   return async () => value;
@@ -402,6 +403,34 @@ describe("the IPC boundary", () => {
       { ...card, extra: 1 },
     ]) {
       await expect(ipcCreate(invokeReturning(shown))("browse_card", { card_id: "anki:1" }), JSON.stringify(shown)).rejects.toBeInstanceOf(ErrorBoundary);
+    }
+  });
+
+  it("checks the statistics: with a model or without, and nothing short of a window's 24 hours or one of the four windows", async () => {
+    const stats = statsFixture();
+    const durations = { days: [{ key: 3, cards: 2 }], beyond: 1 };
+    const model = {
+      cards: 2,
+      intervals: durations,
+      stability: durations,
+      difficulty: [],
+      retrievability: [{ key: 90, cards: 2 }],
+      recall_sum: 1.8,
+      due: { backlog: [], ahead: [], later: 0, returning: 1 },
+    };
+    for (const shown of [stats, { ...stats, model }]) {
+      await expect(ipcCreate(invokeReturning(shown))("stats", {}), JSON.stringify(shown)).resolves.toEqual(shown);
+    }
+    const { month, quarter, year } = stats.windows;
+    for (const shown of [
+      { ...stats, windows: { month, quarter, year } },
+      { ...stats, windows: { ...stats.windows, month: { ...month, hours: month.hours.slice(1) } } },
+      { ...stats, model: null },
+      { ...stats, model: { ...model, recall_sum: undefined } },
+      { ...stats, today: { ...stats.today, rolling: undefined } },
+      { ...stats, extra: 1 },
+    ]) {
+      await expect(ipcCreate(invokeReturning(shown))("stats", {}), JSON.stringify(shown)).rejects.toBeInstanceOf(ErrorBoundary);
     }
   });
 

@@ -15,8 +15,8 @@ use crate::dto::{
     ReviewAbandonRequest, ReviewAbandoned, ReviewAnswer, ReviewContinueRequest,
     ReviewCorrectRequest, ReviewGradeRequest, ReviewNext, ReviewPrevious, ReviewRevealRequest,
     ReviewShownRequest, SelfdriveCloseRequest, SelfdriveSnapshotRequest,
-    SelfdriveWindowSizeRequest, SettingsSetRequest, Status, SyncPasswordChangeRequest,
-    SyncSetupRequest, SyncState,
+    SelfdriveWindowSizeRequest, SettingsSetRequest, Stats, StatsRequest, Status,
+    SyncPasswordChangeRequest, SyncSetupRequest, SyncState,
 };
 use crate::generate::CommandSpec;
 
@@ -134,6 +134,7 @@ commands! {
         sync_password_change: SyncPasswordChangeRequest => SyncState;
         browse_search: BrowseSearchRequest => BrowseFound;
         browse_card: BrowseCardRequest => BrowseCard;
+        stats: StatsRequest => Stats;
     }
     window {
         deck_package_choose => DeckPackageChosen;

@@ -5093,6 +5093,614 @@
       "title": "EventWritten",
       "type": "object"
     },
+    "stats": {
+      "$defs": {
+        "StatsAmount": {
+          "additionalProperties": false,
+          "description": "Reviews and their study time.",
+          "properties": {
+            "reviews": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "study_ms": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "reviews",
+            "study_ms"
+          ],
+          "type": "object"
+        },
+        "StatsButtonGroups": {
+          "additionalProperties": false,
+          "description": "The answers grouped as Anki groups them: learning, young and mature.",
+          "properties": {
+            "learn": {
+              "$ref": "#/$defs/StatsButtons"
+            },
+            "mature": {
+              "$ref": "#/$defs/StatsButtons"
+            },
+            "young": {
+              "$ref": "#/$defs/StatsButtons"
+            }
+          },
+          "required": [
+            "learn",
+            "young",
+            "mature"
+          ],
+          "type": "object"
+        },
+        "StatsButtons": {
+          "additionalProperties": false,
+          "description": "The answers in force, by button.",
+          "properties": {
+            "again": {
+              "$ref": "#/$defs/StatsPresses"
+            },
+            "easy": {
+              "$ref": "#/$defs/StatsPresses"
+            },
+            "good": {
+              "$ref": "#/$defs/StatsPresses"
+            },
+            "hard": {
+              "$ref": "#/$defs/StatsPresses"
+            },
+            "stuck": {
+              "$ref": "#/$defs/StatsPresses"
+            }
+          },
+          "required": [
+            "again",
+            "hard",
+            "good",
+            "easy",
+            "stuck"
+          ],
+          "type": "object"
+        },
+        "StatsCardCounts": {
+          "additionalProperties": false,
+          "description": "The scope's cards by their state for browsing; scheduled cards split young and mature by their time to 90% recall.",
+          "properties": {
+            "anki": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "learning": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "mature": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "new": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "relearning": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reset": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "suspended": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "unscheduled": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "unsupported": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "young": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "new",
+            "learning",
+            "relearning",
+            "young",
+            "mature",
+            "reset",
+            "unscheduled",
+            "suspended",
+            "anki",
+            "unsupported"
+          ],
+          "type": "object"
+        },
+        "StatsDay": {
+          "additionalProperties": false,
+          "description": "One local day's reviews, by source and kind. Days are counted from 1970-01-01, day 0, in the device's time zone.",
+          "properties": {
+            "anki": {
+              "$ref": "#/$defs/StatsKinds"
+            },
+            "day": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "shuhari": {
+              "$ref": "#/$defs/StatsKinds"
+            }
+          },
+          "required": [
+            "day",
+            "anki",
+            "shuhari"
+          ],
+          "type": "object"
+        },
+        "StatsDue": {
+          "additionalProperties": false,
+          "description": "When the scheduled cards come due, by local day.",
+          "properties": {
+            "ahead": {
+              "description": "Still above, by the local day it falls below. Sorted.",
+              "items": {
+                "$ref": "#/$defs/StatsTally"
+              },
+              "type": "array"
+            },
+            "backlog": {
+              "description": "Below the threshold already, by the local day recall fell below it. Sorted.",
+              "items": {
+                "$ref": "#/$defs/StatsTally"
+              },
+              "type": "array"
+            },
+            "later": {
+              "description": "Above it for the model's whole horizon.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "returning": {
+              "description": "Learning, or returning from a lapse: on the scheduler's own timers, undated.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "backlog",
+            "ahead",
+            "later",
+            "returning"
+          ],
+          "type": "object"
+        },
+        "StatsDurations": {
+          "additionalProperties": false,
+          "description": "Cards by whole days from their last review, and those beyond the model's horizon.",
+          "properties": {
+            "beyond": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "days": {
+              "description": "By key: `d` holds `[d, d + 1)` days. Sorted, each key once.",
+              "items": {
+                "$ref": "#/$defs/StatsTally"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "days",
+            "beyond"
+          ],
+          "type": "object"
+        },
+        "StatsHour": {
+          "additionalProperties": false,
+          "properties": {
+            "passed": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reviews": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "reviews",
+            "passed"
+          ],
+          "type": "object"
+        },
+        "StatsKinds": {
+          "additionalProperties": false,
+          "description": "Reviews by kind (`shuhari_core::stats::StatsKind`).",
+          "properties": {
+            "early": {
+              "$ref": "#/$defs/StatsAmount"
+            },
+            "learn": {
+              "$ref": "#/$defs/StatsAmount"
+            },
+            "mature": {
+              "$ref": "#/$defs/StatsAmount"
+            },
+            "relearn": {
+              "$ref": "#/$defs/StatsAmount"
+            },
+            "young": {
+              "$ref": "#/$defs/StatsAmount"
+            }
+          },
+          "required": [
+            "learn",
+            "relearn",
+            "young",
+            "mature",
+            "early"
+          ],
+          "type": "object"
+        },
+        "StatsModel": {
+          "additionalProperties": false,
+          "description": "What the model in use says of the scope's cards with a memory, under the recall threshold in force.",
+          "properties": {
+            "cards": {
+              "description": "The cards these figures are over.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "difficulty": {
+              "description": "By tenths: key `k` holds `[k / 10, (k + 1) / 10)`, 10 to 99 (10.0 in 99). Sorted.",
+              "items": {
+                "$ref": "#/$defs/StatsTally"
+              },
+              "type": "array"
+            },
+            "due": {
+              "$ref": "#/$defs/StatsDue"
+            },
+            "intervals": {
+              "$ref": "#/$defs/StatsDurations",
+              "description": "From the last review to the threshold crossing."
+            },
+            "recall_sum": {
+              "description": "The sum of recall now: the cards known.",
+              "format": "double",
+              "type": "number"
+            },
+            "retrievability": {
+              "description": "Recall now, by percent: key `k` holds `[k %, (k + 1) %)`, 0 to 99 (100% in 99). Sorted.",
+              "items": {
+                "$ref": "#/$defs/StatsTally"
+              },
+              "type": "array"
+            },
+            "stability": {
+              "$ref": "#/$defs/StatsDurations",
+              "description": "From the last review to 90% recall."
+            }
+          },
+          "required": [
+            "cards",
+            "intervals",
+            "stability",
+            "difficulty",
+            "retrievability",
+            "recall_sum",
+            "due"
+          ],
+          "type": "object"
+        },
+        "StatsPassed": {
+          "additionalProperties": false,
+          "properties": {
+            "failed": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "passed": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "passed",
+            "failed"
+          ],
+          "type": "object"
+        },
+        "StatsPresses": {
+          "additionalProperties": false,
+          "description": "A button's presses, and how many of them were marked as a guess.",
+          "properties": {
+            "guessed": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "pressed": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "pressed",
+            "guessed"
+          ],
+          "type": "object"
+        },
+        "StatsRetained": {
+          "additionalProperties": false,
+          "properties": {
+            "mature": {
+              "$ref": "#/$defs/StatsPassed"
+            },
+            "young": {
+              "$ref": "#/$defs/StatsPassed"
+            }
+          },
+          "required": [
+            "young",
+            "mature"
+          ],
+          "type": "object"
+        },
+        "StatsRetention": {
+          "additionalProperties": false,
+          "properties": {
+            "all": {
+              "$ref": "#/$defs/StatsRetentionWindow"
+            },
+            "month": {
+              "$ref": "#/$defs/StatsRetentionWindow"
+            },
+            "today": {
+              "$ref": "#/$defs/StatsRetentionWindow"
+            },
+            "week": {
+              "$ref": "#/$defs/StatsRetentionWindow"
+            },
+            "year": {
+              "$ref": "#/$defs/StatsRetentionWindow"
+            },
+            "yesterday": {
+              "$ref": "#/$defs/StatsRetentionWindow"
+            }
+          },
+          "required": [
+            "today",
+            "yesterday",
+            "week",
+            "month",
+            "year",
+            "all"
+          ],
+          "type": "object"
+        },
+        "StatsRetentionWindow": {
+          "additionalProperties": false,
+          "description": "True retention over one span of days.",
+          "properties": {
+            "anki": {
+              "$ref": "#/$defs/StatsRetained"
+            },
+            "predicted_reviews": {
+              "description": "Of the Shuhari reviews counted, those whose record states the recall predicted when the card was picked, and the sum of it.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "predicted_sum": {
+              "format": "double",
+              "type": "number"
+            },
+            "shuhari": {
+              "$ref": "#/$defs/StatsRetained"
+            },
+            "span": {
+              "$ref": "#/$defs/StatsSpan"
+            }
+          },
+          "required": [
+            "span",
+            "anki",
+            "shuhari",
+            "predicted_reviews",
+            "predicted_sum"
+          ],
+          "type": "object"
+        },
+        "StatsSpan": {
+          "additionalProperties": false,
+          "description": "A span of local days, `[first, end)`; an end absent for no bound.",
+          "properties": {
+            "end": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "first": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "StatsTally": {
+          "additionalProperties": false,
+          "description": "How many cards fall at `key`, whose unit the field holding it says.",
+          "properties": {
+            "cards": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "key": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "key",
+            "cards"
+          ],
+          "type": "object"
+        },
+        "StatsToday": {
+          "additionalProperties": false,
+          "properties": {
+            "day": {
+              "description": "Today's local day; its reviews are `Stats::days`'s entry for it, if there is one.",
+              "format": "int32",
+              "type": "integer"
+            },
+            "rolling": {
+              "$ref": "#/$defs/StatsAmount",
+              "description": "The last 24 hours as Home and the intake count them: Shuhari's showings only."
+            }
+          },
+          "required": [
+            "day",
+            "rolling"
+          ],
+          "type": "object"
+        },
+        "StatsWindow": {
+          "additionalProperties": false,
+          "description": "The hourly breakdown and the answer buttons over one span of days.",
+          "properties": {
+            "buttons": {
+              "$ref": "#/$defs/StatsButtonGroups"
+            },
+            "hours": {
+              "description": "By local hour, 0 to 23: every review but early ones, and how many passed.",
+              "items": {
+                "$ref": "#/$defs/StatsHour"
+              },
+              "maxItems": 24,
+              "minItems": 24,
+              "type": "array"
+            },
+            "span": {
+              "$ref": "#/$defs/StatsSpan"
+            }
+          },
+          "required": [
+            "span",
+            "hours",
+            "buttons"
+          ],
+          "type": "object"
+        },
+        "StatsWindows": {
+          "additionalProperties": false,
+          "description": "The windows of the hourly breakdown and the answer buttons: the last 30, 90 and 365 days, today included, and all history.",
+          "properties": {
+            "all": {
+              "$ref": "#/$defs/StatsWindow"
+            },
+            "month": {
+              "$ref": "#/$defs/StatsWindow"
+            },
+            "quarter": {
+              "$ref": "#/$defs/StatsWindow"
+            },
+            "year": {
+              "$ref": "#/$defs/StatsWindow"
+            }
+          },
+          "required": [
+            "month",
+            "quarter",
+            "year",
+            "all"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "The statistics of one scope as of now (`shuhari_core::stats::Stats`).",
+      "properties": {
+        "card_counts": {
+          "$ref": "#/$defs/StatsCardCounts"
+        },
+        "cards_unusable": {
+          "description": "Cards whose history cannot be built: their Shuhari showings are in no figure but the rolling 24 hours.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "days": {
+          "description": "Each local day with any review or study time, sorted.",
+          "items": {
+            "$ref": "#/$defs/StatsDay"
+          },
+          "type": "array"
+        },
+        "model": {
+          "$ref": "#/$defs/StatsModel",
+          "description": "Absent with no model in use."
+        },
+        "retention": {
+          "$ref": "#/$defs/StatsRetention"
+        },
+        "started": {
+          "description": "Cards by the local day of their first review ever, Anki's included. Sorted.",
+          "items": {
+            "$ref": "#/$defs/StatsTally"
+          },
+          "type": "array"
+        },
+        "today": {
+          "$ref": "#/$defs/StatsToday"
+        },
+        "windows": {
+          "$ref": "#/$defs/StatsWindows"
+        }
+      },
+      "required": [
+        "today",
+        "days",
+        "card_counts",
+        "windows",
+        "retention",
+        "started",
+        "cards_unusable"
+      ],
+      "title": "Stats",
+      "type": "object"
+    },
     "status": {
       "$defs": {
         "AnswerSecondsSource": {

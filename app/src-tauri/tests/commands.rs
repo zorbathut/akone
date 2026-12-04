@@ -11,15 +11,16 @@ use shuhari_app::dto::{
     ImportSummary, ModelDue, ModelKind, RevealButton, ReviewAbandonRequest, ReviewAbandoned,
     ReviewCard, ReviewContinueRequest, ReviewCorrectRequest, ReviewGradeRequest, ReviewNext,
     ReviewPick, ReviewPrevious, ReviewRevealRequest, ReviewShownRequest, SettingsSetRequest,
-    StatusOutlook,
+    StatsCardCounts, StatsRequest, StatusOutlook,
 };
 use shuhari_app::efficiency_build::{EfficiencyRunner, efficiency_runner_default};
 use shuhari_app::media_scheme::{MEDIA_BASE_URL, MEDIA_BASE_WEBKIT, media_respond};
 use shuhari_core::event::{EventBody, EventReview, card_id_anki};
 use shuhari_core::store_event::EventRecord;
 use shuhari_core::test_support::{
-    AnkiFixture, FIXTURE_DECK_TURKISH, PackageFixture, REVIEW_CARD_LEARNED, REVIEW_CARD_NEW_EARLY,
-    REVIEW_CARD_SUSPENDED, RandomFake, SessionScene, card_turkish, note_basic, turkish_export,
+    AnkiFixture, FIXTURE_DECK_DEFAULT, FIXTURE_DECK_FILTERED, FIXTURE_DECK_TURKISH, PackageFixture,
+    REVIEW_CARD_LEARNED, REVIEW_CARD_NEW_EARLY, REVIEW_CARD_SUSPENDED, RandomFake, SessionScene,
+    card_turkish, note_basic, turkish_export,
 };
 use tauri::http::{Method, Request, StatusCode};
 
@@ -2576,4 +2577,189 @@ fn browse_search_refuses_a_query_longer_than_the_cap() {
     assert_eq!(search(&state, &"ğ".repeat(cap), 10).unwrap().total, 0);
     let refused = error_of(search(&state, &"ğ".repeat(cap + 1), 10));
     assert_eq!(refused.kind, ErrorKind::Internal);
+}
+
+fn stats_cards(counts: &StatsCardCounts) -> u64 {
+    let StatsCardCounts {
+        new,
+        learning,
+        relearning,
+        young,
+        mature,
+        reset,
+        unscheduled,
+        suspended,
+        anki,
+        unsupported,
+    } = *counts;
+    new + learning
+        + relearning
+        + young
+        + mature
+        + reset
+        + unscheduled
+        + suspended
+        + anki
+        + unsupported
+}
+
+#[test]
+fn stats_cover_the_collection_or_one_deck_and_write_nothing() {
+    let scene = SessionScene::new();
+    let state = state_ready(&scene);
+    let before = events(&state).len();
+    let collection = commands::stats(&state, StatsRequest { deck_id: None }).unwrap();
+    let deck = commands::stats(
+        &state,
+        StatsRequest {
+            deck_id: Some(FIXTURE_DECK_TURKISH),
+        },
+    )
+    .unwrap();
+    let status = commands::status(&state).unwrap();
+    let turkish = status
+        .decks
+        .iter()
+        .find(|deck| deck.deck_id == FIXTURE_DECK_TURKISH)
+        .unwrap();
+    assert_eq!(stats_cards(&deck.card_counts), turkish.cards);
+    assert_eq!(
+        stats_cards(&collection.card_counts),
+        status.decks.iter().map(|deck| deck.cards).sum::<u64>()
+    );
+    for stats in [&collection, &deck] {
+        // The front end draws the days in order.
+        let windows = &stats.windows;
+        assert!(
+            [
+                &windows.month,
+                &windows.quarter,
+                &windows.year,
+                &windows.all
+            ]
+            .iter()
+            .all(|window| window.hours.len() == 24)
+        );
+        assert!(stats.days.windows(2).all(|pair| pair[0].day < pair[1].day));
+        assert!(
+            stats
+                .started
+                .windows(2)
+                .all(|pair| pair[0].key < pair[1].key)
+        );
+        assert!(stats.model.is_some());
+    }
+    assert!(!collection.days.is_empty());
+    assert_eq!(events(&state).len(), before);
+}
+
+#[test]
+fn stats_with_no_model_count_the_history_and_predict_nothing() {
+    let scene = SessionScene::new();
+    let state = state_open(&scene, false, BACKUP_EVERY_WRITES);
+    import(&state, &scene);
+    let stats = commands::stats(&state, StatsRequest { deck_id: None }).unwrap();
+    assert!(stats.model.is_none());
+    assert!(!stats.days.is_empty());
+    assert_eq!(stats.card_counts.young + stats.card_counts.mature, 0);
+}
+
+#[test]
+fn stats_of_a_deck_with_no_cards_or_not_handed_over_count_what_is_there() {
+    let scene = SessionScene::new();
+    let state = state_ready(&scene);
+    // The filtered deck is no card's home.
+    let empty = commands::stats(
+        &state,
+        StatsRequest {
+            deck_id: Some(FIXTURE_DECK_FILTERED),
+        },
+    )
+    .unwrap();
+    assert_eq!(stats_cards(&empty.card_counts), 0);
+    assert!(empty.days.is_empty() && empty.started.is_empty());
+    assert_eq!(empty.model.as_ref().map(|model| model.cards), Some(0));
+    let anki = commands::stats(
+        &state,
+        StatsRequest {
+            deck_id: Some(FIXTURE_DECK_DEFAULT),
+        },
+    )
+    .unwrap();
+    assert!(anki.card_counts.anki > 0);
+    assert_eq!(stats_cards(&anki.card_counts), anki.card_counts.anki);
+    assert_eq!(anki.model.as_ref().map(|model| model.cards), Some(0));
+}
+
+#[test]
+fn stats_refuse_a_deck_the_collection_lacks_as_the_user_s() {
+    let scene = SessionScene::new();
+    let state = state_ready(&scene);
+    let error = commands::stats(&state, StatsRequest { deck_id: Some(42) }).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::User);
+    assert_eq!(error.code, "deck-unknown");
+}
+
+/// Measures the `stats` answer on a real store: its size as JSON and the time of the command, the first call (which builds the table) and the next, for the collection and its largest deck. `SHUHARI_STATS_MEASURE_DIR=<a scratch copy of a store, without sync.json> cargo test -p shuhari-app --test commands -- --ignored --nocapture stats_measure`. Opening the store may write to the copy (a backup at close), so never point it at the store itself.
+#[test]
+#[ignore = "measures a store it is pointed at"]
+fn stats_measure() {
+    let dir = std::path::PathBuf::from(
+        std::env::var("SHUHARI_STATS_MEASURE_DIR")
+            .expect("set SHUHARI_STATS_MEASURE_DIR to a scratch copy of a store"),
+    );
+    assert!(
+        !dir.join("sync.json").exists(),
+        "{} is set up to sync: measure a copy without sync.json",
+        dir.display()
+    );
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    let state = AppState::open(
+        &dir,
+        Box::new(shuhari_core::test_support::ClockFake::starting_at(now_ms)),
+        Box::new(RandomFake::new(11)),
+        false,
+        BACKUP_EVERY_WRITES,
+        None,
+        None,
+        fit_runner_unused(),
+        false,
+        shuhari_app::sync_run::SyncAllowance::Withheld(shuhari_app::dto::SyncOff::DevelopmentBuild),
+    )
+    .expect("the app state opens");
+    let status = commands::status(&state).unwrap();
+    let largest = status
+        .decks
+        .iter()
+        .max_by_key(|deck| deck.cards)
+        .map(|deck| (deck.deck_id, deck.name.clone(), deck.cards));
+    let mut scopes = vec![(None, "collection".to_string())];
+    if let Some((deck_id, name, cards)) = largest {
+        scopes.push((Some(deck_id), format!("{name} ({cards} cards)")));
+    }
+    for (deck_id, name) in scopes {
+        for call in ["first", "next"] {
+            let started = std::time::Instant::now();
+            let stats = commands::stats(&state, StatsRequest { deck_id }).unwrap();
+            let elapsed = started.elapsed();
+            let json = serde_json::to_string(&stats).unwrap();
+            eprintln!(
+                "{name}, {call} call: {:.1} ms, {} bytes of JSON ({} days, {} started days, model {})",
+                elapsed.as_secs_f64() * 1_000.0,
+                json.len(),
+                stats.days.len(),
+                stats.started.len(),
+                stats
+                    .model
+                    .as_ref()
+                    .map_or("none".to_string(), |model| format!(
+                        "over {} cards",
+                        model.cards
+                    ))
+            );
+        }
+    }
 }

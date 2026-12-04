@@ -739,6 +739,181 @@ export type SelfdriveWindowSizeRequest = { width: number, height: number, };
 export type SettingsSetRequest = { recall_threshold?: number, reshow_gap_ms?: number, learning_confirm?: LearningConfirm, amount_min_minutes?: number, amount_max_minutes?: number, urgent_reference_multiple?: number, daily_target_minutes?: number, efficiency_good?: number, efficiency_fair?: number, efficiency_low?: number, refit_after_reviews?: number, };
 
 /**
+ * The statistics of one scope as of now (`shuhari_core::stats::Stats`).
+ */
+export type Stats = { today: StatsToday, 
+/**
+ * Each local day with any review or study time, sorted.
+ */
+days: Array<StatsDay>, card_counts: StatsCardCounts, 
+/**
+ * Absent with no model in use.
+ */
+model?: StatsModel, windows: StatsWindows, retention: StatsRetention, 
+/**
+ * Cards by the local day of their first review ever, Anki's included. Sorted.
+ */
+started: Array<StatsTally>, 
+/**
+ * Cards whose history cannot be built: their Shuhari showings are in no figure but the rolling 24 hours.
+ */
+cards_unusable: number, };
+
+/**
+ * Reviews and their study time.
+ */
+export type StatsAmount = { reviews: number, study_ms: number, };
+
+/**
+ * The answers grouped as Anki groups them: learning, young and mature.
+ */
+export type StatsButtonGroups = { learn: StatsButtons, young: StatsButtons, mature: StatsButtons, };
+
+/**
+ * The answers in force, by button.
+ */
+export type StatsButtons = { again: StatsPresses, hard: StatsPresses, good: StatsPresses, easy: StatsPresses, stuck: StatsPresses, };
+
+/**
+ * The scope's cards by their state for browsing; scheduled cards split young and mature by their time to 90% recall.
+ */
+export type StatsCardCounts = { new: number, learning: number, relearning: number, young: number, mature: number, reset: number, unscheduled: number, suspended: number, anki: number, unsupported: number, };
+
+/**
+ * One local day's reviews, by source and kind. Days are counted from 1970-01-01, day 0, in the device's time zone.
+ */
+export type StatsDay = { day: number, anki: StatsKinds, shuhari: StatsKinds, };
+
+/**
+ * When the scheduled cards come due, by local day.
+ */
+export type StatsDue = { 
+/**
+ * Below the threshold already, by the local day recall fell below it. Sorted.
+ */
+backlog: Array<StatsTally>, 
+/**
+ * Still above, by the local day it falls below. Sorted.
+ */
+ahead: Array<StatsTally>, 
+/**
+ * Above it for the model's whole horizon.
+ */
+later: number, 
+/**
+ * Learning, or returning from a lapse: on the scheduler's own timers, undated.
+ */
+returning: number, };
+
+/**
+ * Cards by whole days from their last review, and those beyond the model's horizon.
+ */
+export type StatsDurations = { 
+/**
+ * By key: `d` holds `[d, d + 1)` days. Sorted, each key once.
+ */
+days: Array<StatsTally>, beyond: number, };
+
+export type StatsHour = { reviews: number, passed: number, };
+
+/**
+ * Reviews by kind (`shuhari_core::stats::StatsKind`).
+ */
+export type StatsKinds = { learn: StatsAmount, relearn: StatsAmount, young: StatsAmount, mature: StatsAmount, early: StatsAmount, };
+
+/**
+ * What the model in use says of the scope's cards with a memory, under the recall threshold in force.
+ */
+export type StatsModel = { 
+/**
+ * The cards these figures are over.
+ */
+cards: number, 
+/**
+ * From the last review to the threshold crossing.
+ */
+intervals: StatsDurations, 
+/**
+ * From the last review to 90% recall.
+ */
+stability: StatsDurations, 
+/**
+ * By tenths: key `k` holds `[k / 10, (k + 1) / 10)`, 10 to 99 (10.0 in 99). Sorted.
+ */
+difficulty: Array<StatsTally>, 
+/**
+ * Recall now, by percent: key `k` holds `[k %, (k + 1) %)`, 0 to 99 (100% in 99). Sorted.
+ */
+retrievability: Array<StatsTally>, 
+/**
+ * The sum of recall now: the cards known.
+ */
+recall_sum: number, due: StatsDue, };
+
+export type StatsPassed = { passed: number, failed: number, };
+
+/**
+ * A button's presses, and how many of them were marked as a guess.
+ */
+export type StatsPresses = { pressed: number, guessed: number, };
+
+/**
+ * The statistics of the collection, or of one deck and every deck under it by name.
+ */
+export type StatsRequest = { 
+/**
+ * Absent for the whole collection.
+ */
+deck_id?: number, };
+
+export type StatsRetained = { young: StatsPassed, mature: StatsPassed, };
+
+export type StatsRetention = { today: StatsRetentionWindow, yesterday: StatsRetentionWindow, week: StatsRetentionWindow, month: StatsRetentionWindow, year: StatsRetentionWindow, all: StatsRetentionWindow, };
+
+/**
+ * True retention over one span of days.
+ */
+export type StatsRetentionWindow = { span: StatsSpan, anki: StatsRetained, shuhari: StatsRetained, 
+/**
+ * Of the Shuhari reviews counted, those whose record states the recall predicted when the card was picked, and the sum of it.
+ */
+predicted_reviews: number, predicted_sum: number, };
+
+/**
+ * A span of local days, `[first, end)`; an end absent for no bound.
+ */
+export type StatsSpan = { first?: number, end?: number, };
+
+/**
+ * How many cards fall at `key`, whose unit the field holding it says.
+ */
+export type StatsTally = { key: number, cards: number, };
+
+export type StatsToday = { 
+/**
+ * Today's local day; its reviews are `Stats::days`'s entry for it, if there is one.
+ */
+day: number, 
+/**
+ * The last 24 hours as Home and the intake count them: Shuhari's showings only.
+ */
+rolling: StatsAmount, };
+
+/**
+ * The hourly breakdown and the answer buttons over one span of days.
+ */
+export type StatsWindow = { span: StatsSpan, 
+/**
+ * By local hour, 0 to 23: every review but early ones, and how many passed.
+ */
+hours: Array<StatsHour>, buttons: StatsButtonGroups, };
+
+/**
+ * The windows of the hourly breakdown and the answer buttons: the last 30, 90 and 365 days, today included, and all history.
+ */
+export type StatsWindows = { month: StatsWindow, quarter: StatsWindow, year: StatsWindow, all: StatsWindow, };
+
+/**
  * Everything the home screen shows.
  */
 export type Status = { 
@@ -1090,6 +1265,7 @@ export type Commands = {
   sync_password_change: { request: SyncPasswordChangeRequest; response: SyncState };
   browse_search: { request: BrowseSearchRequest; response: BrowseFound };
   browse_card: { request: BrowseCardRequest; response: BrowseCard };
+  stats: { request: StatsRequest; response: Stats };
   deck_package_choose: { request: null; response: DeckPackageChosen };
   selfdrive_snapshot: { request: SelfdriveSnapshotRequest; response: null };
   selfdrive_close: { request: SelfdriveCloseRequest; response: null };
@@ -1124,6 +1300,7 @@ export const COMMAND_NAMES: readonly CommandName[] = [
   "sync_password_change",
   "browse_search",
   "browse_card",
+  "stats",
   "deck_package_choose",
   "selfdrive_snapshot",
   "selfdrive_close",

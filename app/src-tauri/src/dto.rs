@@ -1972,6 +1972,245 @@ pub struct BrowseCard {
     pub prediction: Option<BrowsePrediction>,
 }
 
+// Statistics
+
+/// The statistics of the collection, or of one deck and every deck under it by name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(optional_fields)]
+pub struct StatsRequest {
+    /// Absent for the whole collection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deck_id: Option<i64>,
+}
+
+/// Reviews and their study time.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatsAmount {
+    pub reviews: u64,
+    pub study_ms: i64,
+}
+
+/// Reviews by kind (`shuhari_core::stats::StatsKind`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatsKinds {
+    pub learn: StatsAmount,
+    pub relearn: StatsAmount,
+    pub young: StatsAmount,
+    pub mature: StatsAmount,
+    pub early: StatsAmount,
+}
+
+/// One local day's reviews, by source and kind. Days are counted from 1970-01-01, day 0, in the device's time zone.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatsDay {
+    pub day: i32,
+    pub anki: StatsKinds,
+    pub shuhari: StatsKinds,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatsToday {
+    /// Today's local day; its reviews are `Stats::days`'s entry for it, if there is one.
+    pub day: i32,
+    /// The last 24 hours as Home and the intake count them: Shuhari's showings only.
+    pub rolling: StatsAmount,
+}
+
+/// The scope's cards by their state for browsing; scheduled cards split young and mature by their time to 90% recall.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatsCardCounts {
+    pub new: u64,
+    pub learning: u64,
+    pub relearning: u64,
+    pub young: u64,
+    pub mature: u64,
+    pub reset: u64,
+    pub unscheduled: u64,
+    pub suspended: u64,
+    pub anki: u64,
+    pub unsupported: u64,
+}
+
+/// How many cards fall at `key`, whose unit the field holding it says.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatsTally {
+    pub key: i64,
+    pub cards: u64,
+}
+
+/// Cards by whole days from their last review, and those beyond the model's horizon.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatsDurations {
+    /// By key: `d` holds `[d, d + 1)` days. Sorted, each key once.
+    pub days: Vec<StatsTally>,
+    pub beyond: u64,
+}
+
+/// When the scheduled cards come due, by local day.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatsDue {
+    /// Below the threshold already, by the local day recall fell below it. Sorted.
+    pub backlog: Vec<StatsTally>,
+    /// Still above, by the local day it falls below. Sorted.
+    pub ahead: Vec<StatsTally>,
+    /// Above it for the model's whole horizon.
+    pub later: u64,
+    /// Learning, or returning from a lapse: on the scheduler's own timers, undated.
+    pub returning: u64,
+}
+
+/// What the model in use says of the scope's cards with a memory, under the recall threshold in force.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatsModel {
+    /// The cards these figures are over.
+    pub cards: u64,
+    /// From the last review to the threshold crossing.
+    pub intervals: StatsDurations,
+    /// From the last review to 90% recall.
+    pub stability: StatsDurations,
+    /// By tenths: key `k` holds `[k / 10, (k + 1) / 10)`, 10 to 99 (10.0 in 99). Sorted.
+    pub difficulty: Vec<StatsTally>,
+    /// Recall now, by percent: key `k` holds `[k %, (k + 1) %)`, 0 to 99 (100% in 99). Sorted.
+    pub retrievability: Vec<StatsTally>,
+    /// The sum of recall now: the cards known.
+    pub recall_sum: f64,
+    pub due: StatsDue,
+}
+
+/// A span of local days, `[first, end)`; an end absent for no bound.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(optional_fields)]
+pub struct StatsSpan {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<i32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatsHour {
+    pub reviews: u64,
+    pub passed: u64,
+}
+
+/// A button's presses, and how many of them were marked as a guess.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatsPresses {
+    pub pressed: u64,
+    pub guessed: u64,
+}
+
+/// The answers in force, by button.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatsButtons {
+    pub again: StatsPresses,
+    pub hard: StatsPresses,
+    pub good: StatsPresses,
+    pub easy: StatsPresses,
+    pub stuck: StatsPresses,
+}
+
+/// The answers grouped as Anki groups them: learning, young and mature.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatsButtonGroups {
+    pub learn: StatsButtons,
+    pub young: StatsButtons,
+    pub mature: StatsButtons,
+}
+
+/// The hourly breakdown and the answer buttons over one span of days.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatsWindow {
+    pub span: StatsSpan,
+    /// By local hour, 0 to 23: every review but early ones, and how many passed.
+    #[schemars(length(min = 24, max = 24))]
+    pub hours: Vec<StatsHour>,
+    pub buttons: StatsButtonGroups,
+}
+
+/// The windows of the hourly breakdown and the answer buttons: the last 30, 90 and 365 days, today included, and all history.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatsWindows {
+    pub month: StatsWindow,
+    pub quarter: StatsWindow,
+    pub year: StatsWindow,
+    pub all: StatsWindow,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatsPassed {
+    pub passed: u64,
+    pub failed: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatsRetained {
+    pub young: StatsPassed,
+    pub mature: StatsPassed,
+}
+
+/// True retention over one span of days.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatsRetentionWindow {
+    pub span: StatsSpan,
+    pub anki: StatsRetained,
+    pub shuhari: StatsRetained,
+    /// Of the Shuhari reviews counted, those whose record states the recall predicted when the card was picked, and the sum of it.
+    pub predicted_reviews: u64,
+    pub predicted_sum: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatsRetention {
+    pub today: StatsRetentionWindow,
+    pub yesterday: StatsRetentionWindow,
+    pub week: StatsRetentionWindow,
+    pub month: StatsRetentionWindow,
+    pub year: StatsRetentionWindow,
+    pub all: StatsRetentionWindow,
+}
+
+/// The statistics of one scope as of now (`shuhari_core::stats::Stats`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(optional_fields)]
+pub struct Stats {
+    pub today: StatsToday,
+    /// Each local day with any review or study time, sorted.
+    pub days: Vec<StatsDay>,
+    pub card_counts: StatsCardCounts,
+    /// Absent with no model in use.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<StatsModel>,
+    pub windows: StatsWindows,
+    pub retention: StatsRetention,
+    /// Cards by the local day of their first review ever, Anki's included. Sorted.
+    pub started: Vec<StatsTally>,
+    /// Cards whose history cannot be built: their Shuhari showings are in no figure but the rolling 24 hours.
+    pub cards_unusable: u64,
+}
+
 // Self-drive (development builds only)
 
 /// The window's inner size, in logical pixels, for a script to see the page as on a phone.

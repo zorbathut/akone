@@ -17,6 +17,7 @@ pub mod media_scheme;
 pub mod model_fit_run;
 #[cfg(selfdrive)]
 pub mod selfdrive;
+mod stats;
 pub mod sync_run;
 #[cfg(windows)]
 mod win32;

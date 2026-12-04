@@ -87,6 +87,7 @@ use crate::dto::{
     StatusModelKept, StatusModelReplaced, StatusOutlook, StatusSettings, StatusUnsupported,
     SyncPasswordChangeRequest, SyncSetupRequest, SyncState,
 };
+pub use crate::stats::stats;
 
 pub fn app_info(state: &AppState) -> Result<AppInfo, ErrorReport> {
     Ok(state.info().clone())
