@@ -755,6 +755,10 @@ model?: StatsModel, windows: StatsWindows, retention: StatsRetention,
  */
 started: Array<StatsTally>, 
 /**
+ * Every card the scope holds now, inactive ones (suspended, still in Anki, can't be shown) included, learning, relearning, young and mature at the end of each local day on which those counts changed, as the model in use replays their histories; a day between holds the day before's, and none are counted before the first. For the active cards the last day is the card counts'; the inactive ones are counted on top. Sorted, the last no later than today. Absent with no model in use.
+ */
+maturity?: Array<StatsMaturity>, 
+/**
  * Cards whose history cannot be built: their Shuhari showings are in no figure but the rolling 24 hours.
  */
 cards_unusable: number, };
@@ -820,6 +824,11 @@ export type StatsHour = { reviews: number, passed: number, };
  * Reviews by kind (`shuhari_core::stats::StatsKind`).
  */
 export type StatsKinds = { learn: StatsAmount, relearn: StatsAmount, young: StatsAmount, mature: StatsAmount, early: StatsAmount, };
+
+/**
+ * The scope's cards learning, relearning, young and mature at the end of one local day.
+ */
+export type StatsMaturity = { day: number, learning: number, relearning: number, young: number, mature: number, };
 
 /**
  * What the model in use says of the scope's cards with a memory, under the recall threshold in force.

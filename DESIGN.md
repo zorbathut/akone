@@ -732,16 +732,18 @@ The owner asked for a stats page for each deck and for the whole collection, fol
 
   Anki rows keep Anki's own labels: revlog type, and young or mature by `lastIvl`. True retention uses Anki's rule for Anki rows. For Shuhari reviews it counts due reviews past their first day, failing a guess or a stuck press, and shows the mean predicted recall beside the pass rate. Scripted reviews count nowhere. A showing taken down counts in time but not in reviews.
 - **Card counts are Browse's states** from one table the two share. A scheduled card is mature when the model still gives it 90% recall 21 days after its last review, young otherwise: one evaluation of the recall curve, which falls with time. The model's figures (intervals, stability as the time to 90% recall, difficulty, recall now, future due) are snapshots under the model in use and the current threshold, covering cards with a memory, and are labelled as predictions. Future due counts learning and lapse-return cards as "returning soon", undated.
+- **Cards over time**: the scope's cards learning, relearning, young and mature at the end of each local day, as stacked bars with the usual ranges, in the card counts' colours; a bar of several days shows its last day. Every card the scope holds now is counted by its own whole history, Anki's era included, replayed under the model in use, so a refit redraws the past. The inactive cards (suspended, still in Anki, can't be shown), which the card counts list apart, are counted too: for the active cards the last day is the card counts' learning, relearning, young and mature, and the inactive ones come on top. Learning is the history rule's first day and relearning its lapse return, which an Anki lapse never is. Anki's own `ivl` is not read: one rule throughout, with no jump at the switch. Cards no longer in the collection are left out of every day, as the index records no card's removal. With no model there is no chart.
 - **Hand-drawn SVG**, with no charting library. The front end chooses ranges, coarsens to at most 70 bars and draws cumulative lines. The core gives days, fine bins, and fixed windows (30, 90 and 365 days, and all) for the hours, buttons and retention.
 - **Cost [measured]** on a copy of the owner's store (51,582 Anki rows, 1,737 Shuhari reviews, 883 cards), release build:
 
   | Call | Time | Answer size |
   |---|---|---|
-  | Collection, first call after a write | 51 ms | 182 KB of JSON |
+  | Collection, first call after a write | 51 ms | 182 KB of JSON (194 KB with the cards over time) |
   | Collection, next call | 10 ms | |
   | Largest deck | 5 ms | |
 
   The whole `shuhari-cli stats` run, opening included, takes 0.29 s. On 20,000 generated cards the first call takes 77–90 ms. All of it runs under the session lock.
+- **Cards over time on the owner's store [measured]** (a copy, 2026-12-04, release build): the replay adds about 6 ms to the first call after a write, measured as five runs of the build before it and then five of this one, back to back (median 35 ms before, 41 ms after; absolute times move with the machine's load, as the 51 ms above shows, so the difference is the figure), and 12 KB to the answer (182 to 194 KB). The next call took 8.5–8.8 ms, the largest deck's under 5 ms. Every one of the 775 cards with Anki rows opens its revlog with a Learning row, so none is out of the line in Anki's era. At the switch (the end of 2026-11-13, the day before the first Shuhari review), the model has 409 of those 775 cards mature and 366 young, where Anki's interval of 21 days or more had 571 mature and 204 under. Today the line's last day matches the card counts: 2 relearning, 348 young, 463 mature (the store has no inactive card).
 - **On the owner's store [measured]**: true retention over all Shuhari reviews is 81.9% for young and 80.0% for mature, against a mean predicted recall of 82.5%. Anki's history overall is 73.3% young and 83.0% mature.
 
 **Known limits.**

@@ -18,7 +18,7 @@
 //
 // Script `browse`: the Browse screen, run by `scripts/selfdrive-browse.sh` on the scene `selfdrive_scene_browse_write` writes (the stage4 scene, its learned card with a picture on its back and the only card due, and 30 more cards in the Default deck, not handed over), imported, its Turkish deck handed over and the library's defaults in use. Start, which must put up the learned card, and answer it Good, so that it has Shuhari's history beside Anki's; back to Home; Browse cards, every card listed; a search typed; the learned card chosen, in full with its picture and history; Escape back to the listing, Escape in the search box clearing it, Escape back to Home; the window made phone-width, Browse cards again, the listing, the learned card in its place, and back. The review is written to the store, so run it on a scratch store.
 
-// Script `stats`: the Statistics screen, run by `scripts/selfdrive-stats.sh` on the store `selfdrive_scene_stats_write` writes (up to a year of Anki history in the Turkish deck and its subdeck Fiiller, handed over four weeks ago, and a Shuhari sitting a day since that left a backlog, under the library's defaults). Statistics from Home, the whole collection, snapped a screenful at a time; the backlog snapped; a few more of its choices made (time rather than count, a year of reviews, inactive cards apart, every interval, the year before in the calendar) and a bar's tooltip by hover; the subdeck chosen; Escape back to Home; the window made phone-width, Statistics again, snapped a screenful at a time, a bar's tooltip by a tap, and Back. Fails if the page is wider than the window, or a tooltip does not show. Writes nothing, but opening the app may (a backup at close), so run it on a scratch store.
+// Script `stats`: the Statistics screen, run by `scripts/selfdrive-stats.sh` on the store `selfdrive_scene_stats_write` writes (up to a year of Anki history in the Turkish deck and its subdeck Fiiller, handed over four weeks ago, and a Shuhari sitting a day since that left a backlog, under the library's defaults). Statistics from Home, the whole collection, snapped a screenful at a time; the cards over time snapped, a year and then all of it with a bar's tooltip by hover; the backlog snapped; a few more of its choices made (time rather than count, a year of reviews, inactive cards apart, every interval, the year before in the calendar) and a bar's tooltip by hover; the subdeck chosen; Escape back to Home; the window made phone-width, Statistics again, snapped a screenful at a time and the cards over time on their own (a year, then all of it), a bar's tooltip by a tap, and Back. Fails if the page is wider than the window, or a tooltip does not show. Writes nothing, but opening the app may (a backup at close), so run it on a scratch store.
 
 // Script `home`: Home as the store has it, and nothing else: the script waits for Home, snapshots it, logs its level, why it is that level, the cards left unfinished and the lines pointing to its pages, snapshots each of its pages; then, on Settings, edits a setting and presses Back, the warning of unsaved changes, Keep editing, Back again, Discard, and checks that the settings in force are as they were; then Escape on Collection with the focus outside any field, back on main; and closes the window. Opening the app may still write to the store (a backup at close, say), so run it on a scratch copy all the same.
 //
@@ -1154,6 +1154,16 @@ export async function selfdriveRun(scriptText: string, deps: SelfdriveDeps): Pro
     log(`today: ${element("[data-stats-today]").textContent}; last 24 hours: ${element("[data-stats-rolling]").textContent}`);
     fits("desktop");
     await pages("stats-collection");
+    /** Snaps the cards over time on their own, and logs what the section says. */
+    const maturity = async (name: string) => {
+      element('[data-section="cards-over-time"]').scrollIntoView();
+      log(`cards over time: ${element('[data-section="cards-over-time"]').textContent?.replace(/\s+/g, " ").slice(0, 200)}`);
+      await snap(name);
+    };
+    await maturity("stats-cards-over-time");
+    await click("maturity-range:all");
+    await tooltip("cards-over-time", "mouse");
+    await maturity("stats-cards-over-time-all");
     await click("due-backlog");
     element('[data-section="future-due"]').scrollIntoView();
     log(`future due: ${element('[data-section="future-due"]').textContent?.replace(/\s+/g, " ").slice(0, 300)}`);
@@ -1196,6 +1206,9 @@ export async function selfdriveRun(scriptText: string, deps: SelfdriveDeps): Pro
     await waitFor("the collection's statistics", loaded(undefined));
     fits("phone");
     await pages("stats-phone");
+    await maturity("stats-phone-cards-over-time");
+    await click("maturity-range:all");
+    await maturity("stats-phone-cards-over-time-all");
     await tooltip("hours", "touch");
     await snap("stats-phone-tooltip");
     await click("stats-back");

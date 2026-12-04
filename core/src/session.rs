@@ -2979,7 +2979,8 @@ impl Session {
                 &collected,
                 cards,
                 decks,
-            ));
+                live.map(|live| &live.model.model),
+            )?);
             self.stats_table_builds += 1;
         }
         let table = self

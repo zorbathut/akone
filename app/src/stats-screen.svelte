@@ -4,6 +4,7 @@ import type { Stats, StatsPassed } from "./generated/ipc";
 import { cardsText, homePageEscapeLeaves } from "./home-model";
 import {
   type ChartSeries,
+  STATS_BAND_SERIES,
   STATS_BUTTON_SERIES,
   STATS_CAP_LABELS,
   STATS_CAPS,
@@ -29,6 +30,7 @@ import {
   statsDurationBars,
   statsDurationText,
   statsHourBars,
+  statsMaturityBars,
   statsPassedOf,
   statsPassedText,
   statsPercentText,
@@ -72,6 +74,7 @@ let stabilityCap = $state<StatsCap>("most");
 let hoursRange = $state<StatsRange>("month");
 let buttonsRange = $state<StatsRange>("month");
 let startedRange = $state<StatsRange>("month");
+let maturityRange = $state<StatsRange>("year");
 
 // Another scope's figures: the calendar's year is the one that depends on what is there, so it opens again on the latest with a review.
 $effect.pre(() => {
@@ -273,6 +276,21 @@ const shownYear = $derived(years === undefined ? undefined : (calendarYear ?? ye
             Young and mature are the model's prediction: mature when recall stays above 90% for 21 days or more.
           {/if}
         </p>
+      </section>
+
+      <section data-section="cards-over-time">
+        <h2>Cards over time</h2>
+        {#if stats.maturity === undefined}
+          <p class="muted" data-stats-no-model>No model is in use, so no card is counted learning, relearning, young or mature.</p>
+        {:else}
+          <div class="controls">
+            <StatsChoices name="maturity-range" options={STATS_RANGES} labels={STATS_RANGE_LABELS} value={maturityRange} onChoose={(next) => (maturityRange = next)} />
+          </div>
+          <StatsChart name="cards-over-time" title="Cards over time" bars={statsMaturityBars(stats, maturityRange)} series={STATS_BAND_SERIES} />
+          <p class="muted">
+            Every card {view.deckId === undefined ? "in the collection" : "in this deck"} now at the end of each day, as the current model replays its history, by the rules of Card counts. Inactive cards (suspended, still in Anki, can't be shown) are counted too, so today's bar can hold more than Card counts' learning, relearning, young and mature. Anki's years are replayed too, so a refit redraws the past; cards since removed are not counted.
+          </p>
+        {/if}
       </section>
 
       {#each DURATIONS as [key, title, what] (key)}

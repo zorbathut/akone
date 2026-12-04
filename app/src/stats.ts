@@ -6,6 +6,7 @@ import type {
   StatsDay,
   StatsDurations,
   StatsKinds,
+  StatsMaturity,
   StatsPassed,
   StatsRequest,
   StatsRetentionWindow,
@@ -474,6 +475,61 @@ export function statsStartedBars(stats: Stats, range: StatsRange): ChartBar[] {
   }));
 }
 
+/** The bands of cards over time, in the order the chart stacks them, each in the colour of its card counts' state. */
+export const STATS_BANDS = ["learning", "relearning", "young", "mature"] as const;
+
+export type StatsBand = (typeof STATS_BANDS)[number];
+
+export const STATS_BAND_LABELS: Readonly<Record<StatsBand, string>> = { learning: "Learning", relearning: "Relearning", young: "Young", mature: "Mature" };
+
+export const STATS_BAND_SERIES: readonly ChartSeries[] = [
+  { name: STATS_BAND_LABELS.learning, color: STATS_COLORS.learn },
+  { name: STATS_BAND_LABELS.relearning, color: STATS_COLORS.relearn },
+  { name: STATS_BAND_LABELS.young, color: STATS_COLORS.young },
+  { name: STATS_BAND_LABELS.mature, color: STATS_COLORS.mature },
+];
+
+/** The cards in each band at the end of `day`: the latest entry on or before it, the counts carried across the days between; none before the first. `maturity` is sorted by day. */
+export function statsMaturityOn(maturity: readonly StatsMaturity[], day: number): readonly number[] {
+  let low = 0;
+  let high = maturity.length;
+  // The first entry after `day`.
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if ((maturity[middle]?.day ?? day) <= day) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+  const entry = maturity[low - 1];
+  return entry === undefined ? STATS_BANDS.map(() => 0) : STATS_BANDS.map((band) => entry[band]);
+}
+
+/**
+ * The cards learning, relearning, young and mature over the days the range covers, in at most `STATS_BINS_MAX` bars ending today, as `statsDayBins` places them, each labelled by its first day as the other charts over days are; a bar of several days shows the counts at the end of its last day, not a sum, as its tooltip says. Empty with no model.
+ */
+export function statsMaturityBars(stats: Stats, range: StatsRange): ChartBar[] {
+  const maturity = stats.maturity;
+  if (maturity === undefined) {
+    return [];
+  }
+  const span = statsRangeSpan(stats.windows[range].span, stats.today.day, maturity[0]?.day);
+  return statsDayBins([], span, 0).map((bin) => {
+    const last = bin.end - 1;
+    const counts = statsMaturityOn(maturity, last);
+    return {
+      segments: counts,
+      tick: dayTick(bin.start, span.end - span.first),
+      tooltip: [
+        `End of ${statsDayText(last)}`,
+        ...STATS_BANDS.map((band, index) => `${STATS_BAND_LABELS[band]}: ${counts[index] ?? 0}`),
+        `Total: ${cardsText(counts.reduce((sum, value) => sum + value, 0))}`,
+      ],
+    };
+  });
+}
+
 /** Cards by the day they come due, from today, for as many days as the range's window spans back (to the last due for all); with `backlog`, a bar of the cards below the threshold already before them. Empty with no model. */
 export function statsDueBars(stats: Stats, range: StatsRange, backlog: boolean): ChartBar[] {
   const due = stats.model?.due;
@@ -684,6 +740,16 @@ export function statsCheck(stats: Stats): string | undefined {
     ["days", stats.days.map((day) => day.day)],
     ["started", stats.started.map((tally) => tally.key)],
   ];
+  if ((stats.model === undefined) !== (stats.maturity === undefined)) {
+    return `the cards over time are ${stats.maturity === undefined ? "absent" : "present"} with ${stats.model === undefined ? "no model" : "a model"}`;
+  }
+  if (stats.maturity !== undefined) {
+    const lastDay = stats.maturity[stats.maturity.length - 1]?.day;
+    if (lastDay !== undefined && lastDay > today) {
+      return `the cards over time reach day ${lastDay}, after today ${today}`;
+    }
+    lists.push(["cards over time", stats.maturity.map((entry) => entry.day)]);
+  }
   if (stats.model !== undefined) {
     const model = stats.model;
     lists.push(

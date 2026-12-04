@@ -5367,6 +5367,44 @@
           ],
           "type": "object"
         },
+        "StatsMaturity": {
+          "additionalProperties": false,
+          "description": "The scope's cards learning, relearning, young and mature at the end of one local day.",
+          "properties": {
+            "day": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "learning": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "mature": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "relearning": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "young": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "day",
+            "learning",
+            "relearning",
+            "young",
+            "mature"
+          ],
+          "type": "object"
+        },
         "StatsModel": {
           "additionalProperties": false,
           "description": "What the model in use says of the scope's cards with a memory, under the recall threshold in force.",
@@ -5665,6 +5703,13 @@
           "description": "Each local day with any review or study time, sorted.",
           "items": {
             "$ref": "#/$defs/StatsDay"
+          },
+          "type": "array"
+        },
+        "maturity": {
+          "description": "Every card the scope holds now, inactive ones (suspended, still in Anki, can't be shown) included, learning, relearning, young and mature at the end of each local day on which those counts changed, as the model in use replays their histories; a day between holds the day before's, and none are counted before the first. For the active cards the last day is the card counts'; the inactive ones are counted on top. Sorted, the last no later than today. Absent with no model in use.",
+          "items": {
+            "$ref": "#/$defs/StatsMaturity"
           },
           "type": "array"
         },

@@ -7,29 +7,32 @@ use std::path::{Path, PathBuf};
 use shuhari_core::anki_read::{AnkiDeck, AnkiDeckKind};
 use shuhari_core::card_browse::CardBrowseState;
 use shuhari_core::event::{EventRevealButton, EventSchedulerReason, card_id_anki_parse};
-use shuhari_core::history::{Grade, HistoryAnkiRow, HistoryCard};
+use shuhari_core::history::{Grade, HistoryAnkiRow, HistoryCard, HistoryPhase};
 use shuhari_core::model::{MODEL_DEFAULT_PARAMETERS, Model, ModelCrossing, ModelState};
 use shuhari_core::scheduler::SCHEDULER_LAPSE_RETURN_MS;
 use shuhari_core::session::{Session, SessionNext};
 use shuhari_core::settings::SettingsChange;
 use shuhari_core::stats::{
     STATS_MATURE_MS, STATS_STABILITY_RECALL, Stats, StatsButtons, StatsCalendar,
-    StatsCalendarFixed, StatsKinds, StatsPassed, StatsScope, StatsSource, stats_memory_mature,
+    StatsCalendarFixed, StatsKinds, StatsMaturity, StatsPassed, StatsScope, StatsSource,
+    stats_memory_mature,
 };
 use shuhari_core::store::{AnkiImportReplace, StoreOpenMode};
 use shuhari_core::study::{StudyCounted, StudyLog};
 use shuhari_core::template::MediaBase;
 use support::{
-    AnkiFixture, DAY_MS, FIXTURE_DECK_TURKISH, REVIEW_CARD_LEARNED, REVIEW_CARD_NEW_EARLY,
-    REVIEW_LEARNED_FIRST_MS, SESSION_MEDIA_BASE, SessionScene, card_turkish, early_sitting,
-    early_sitting_fixture, early_sitting_prepare, note_basic, revlog_kind, store_open_mode,
-    tree_state,
+    AnkiFixture, DAY_MS, FIXTURE_CARD_FILTERED, FIXTURE_DECK_TURKISH, REVIEW_CARD_LEARNED,
+    REVIEW_CARD_NEW_EARLY, REVIEW_LEARNED_FIRST_MS, SESSION_MEDIA_BASE, SessionScene, card_turkish,
+    early_sitting, early_sitting_fixture, early_sitting_prepare, note_basic, revlog_kind,
+    store_open_mode, tree_state,
 };
 
 const MINUTE_MS: i64 = 60_000;
 const HOUR_MS: i64 = 60 * MINUTE_MS;
 /// The card the review deck's standard part has rows of, since deleted.
 const CARD_DELETED: i64 = 1_710_000_000_099;
+/// The Default deck's card, which stays in Anki.
+const CARD_DEFAULT_DECK: i64 = 1_710_000_000_002;
 /// Three hours east of UTC, as the fake clocks' own offset.
 const CALENDAR: StatsCalendarFixed = StatsCalendarFixed {
     offset_ms: 3 * HOUR_MS,
@@ -753,6 +756,7 @@ fn the_model_s_figures_follow_the_model_in_use() {
     session.deck_handover(FIXTURE_DECK_TURKISH).unwrap();
     let bare = stats_all(&mut session);
     assert_eq!(bare.model, None);
+    assert_eq!(bare.maturity, None);
     assert!(counts(kinds(&bare, StatsSource::Anki)).iter().sum::<u64>() > 0);
     assert!(bare.card_counts.unscheduled > 0);
 }
@@ -1038,10 +1042,36 @@ fn the_table_is_kept_until_the_log_or_the_import_changes() {
     assert_eq!(merged.arrived.len(), 1);
     stats_all(&mut session);
     assert_eq!(session.stats_table_builds(), 3);
-    session.model_load_frozen(&scene.frozen).unwrap();
-    stats_all(&mut session);
+    let flat = scene.scene.root.path().join("flat.json");
+    support::frozen_write(&flat, &support::FIT_FLAT_PARAMETERS);
+    session.model_load_frozen(&flat).unwrap();
+    let refitted = stats_all(&mut session);
     stats_all(&mut session);
     assert_eq!(session.stats_table_builds(), 4);
+    drop(session);
+    // The cards over time are those of the model now in use, as a session opened afresh has them.
+    assert_eq!(
+        refitted.maturity,
+        stats_all(&mut scene.session_bare()).maturity
+    );
+    assert!(refitted.maturity.is_some());
+}
+
+// Cards over time.
+
+/// The cards of a day's counts carried forward: the entry of the day or the latest before it, none before the first.
+fn maturity_on(stats: &Stats, day: i32) -> StatsMaturity {
+    stats
+        .maturity
+        .as_ref()
+        .unwrap()
+        .range(..=day)
+        .next_back()
+        .map_or_else(StatsMaturity::default, |(_, counts)| *counts)
+}
+
+fn maturity_total(counts: StatsMaturity) -> u64 {
+    counts.learning + counts.relearning + counts.young + counts.mature
 }
 
 /// The one evaluation of maturity says what the bisection's crossing of 90% recall says, under the defaults and two fits, over states either side of three weeks and far from it.
@@ -1093,4 +1123,202 @@ fn frozen_c4() -> Vec<f32> {
         .iter()
         .map(|value| value.as_f64().unwrap() as f32)
         .collect()
+}
+
+/// A card's band now, worked out from its Anki rows alone (a card Shuhari never reviewed): out with no open run, else learning in its first day, else mature or young by its state (Anki's rows never leave a card returning from a lapse).
+fn band_of_anki_rows(model: &Model, rows: &[HistoryAnkiRow]) -> Option<&'static str> {
+    let card = HistoryCard::from_reviews(rows, &[], &[]).unwrap();
+    let run = card.current()?;
+    let state = model.state(run.run()).ok()?;
+    Some(match card.phase_now() {
+        HistoryPhase::FirstDay => "learning",
+        HistoryPhase::LapseReturn => "relearning",
+        HistoryPhase::Review if stats_memory_mature(model, &state) => "mature",
+        HistoryPhase::Review => "young",
+    })
+}
+
+/// The last day's counts are exactly the card counts' learning, relearning, young and mature (the active cards), plus each inactive card (suspended, still in Anki, can't be shown: rows of their own in the card counts) in the band its own history gives, over the collection and over a deck.
+#[test]
+fn the_last_day_is_the_card_counts_plus_the_inactive_cards_by_their_histories() {
+    let mut fixture = AnkiFixture::review_deck_wide(6);
+    // The Default deck's card, still in Anki, and the cloze card Shuhari can't show, both learned in Anki before their other rows.
+    fixture
+        .revlog
+        .push(revlog_kind(1_719_000_000_000, CARD_DEFAULT_DECK, 3, 0));
+    fixture
+        .revlog
+        .push(revlog_kind(1_719_000_000_100, FIXTURE_CARD_FILTERED, 3, 0));
+    fixture.revlog.sort_by_key(|row| row.id);
+    let scene = SessionScene::with_fixture(&fixture);
+    let mut session = session_quiet(&scene);
+    let next = session.review_next().unwrap();
+    answer(&scene, &mut session, next, Grade::Again, false);
+    let next = session.review_new().unwrap();
+    answer(&scene, &mut session, next, Grade::Good, false);
+    let model = Model::new(&MODEL_DEFAULT_PARAMETERS).unwrap();
+    let rows = session.browse_search("", 1_000).unwrap().rows;
+    for (scope, deck) in [
+        (StatsScope::Collection, None),
+        (
+            StatsScope::Deck {
+                deck_id: FIXTURE_DECK_TURKISH,
+            },
+            Some("a languages::Türkçe"),
+        ),
+    ] {
+        let stats = session.stats(scope, &CALENDAR).unwrap();
+        let counts = stats.card_counts;
+        let active = StatsMaturity {
+            learning: counts.learning,
+            relearning: counts.relearning,
+            young: counts.young,
+            mature: counts.mature,
+        };
+        let mut inactive = StatsMaturity::default();
+        let mut states = Vec::new();
+        for row in rows
+            .iter()
+            .filter(|row| deck.is_none_or(|deck| row.deck == deck))
+        {
+            if !matches!(
+                row.status.state,
+                CardBrowseState::Suspended | CardBrowseState::Anki | CardBrowseState::Unsupported
+            ) {
+                continue;
+            }
+            let card_rows: Vec<HistoryAnkiRow> = fixture
+                .revlog
+                .iter()
+                .filter(|revlog| revlog.cid == row.card_id)
+                .map(|revlog| HistoryAnkiRow {
+                    time_ms: revlog.id,
+                    kind: revlog.kind,
+                    ease: revlog.ease,
+                    factor: revlog.factor,
+                    ivl: revlog.ivl,
+                    taken_ms: revlog.time,
+                })
+                .collect();
+            let count = match band_of_anki_rows(&model, &card_rows) {
+                Some("learning") => &mut inactive.learning,
+                Some("relearning") => &mut inactive.relearning,
+                Some("young") => &mut inactive.young,
+                Some(_) => &mut inactive.mature,
+                None => continue,
+            };
+            *count += 1;
+            states.push(row.status.state);
+        }
+        // Each kind of inactive card is counted: the suspended card and the one Shuhari can't show in both scopes, the card still in Anki in the collection's.
+        states.sort_by_key(|state| format!("{state:?}"));
+        let expected_states = if deck.is_none() {
+            vec![
+                CardBrowseState::Anki,
+                CardBrowseState::Suspended,
+                CardBrowseState::Unsupported,
+            ]
+        } else {
+            vec![CardBrowseState::Suspended, CardBrowseState::Unsupported]
+        };
+        assert_eq!(states, expected_states, "{scope:?}");
+        let last = maturity_on(&stats, stats.today.day);
+        assert_eq!(
+            last,
+            StatsMaturity {
+                learning: active.learning + inactive.learning,
+                relearning: active.relearning + inactive.relearning,
+                young: active.young + inactive.young,
+                mature: active.mature + inactive.mature,
+            },
+            "{scope:?}: active {active:?}, inactive {inactive:?}"
+        );
+        assert!(active.learning > 0 && active.relearning > 0, "{active:?}");
+    }
+}
+
+/// A new card answered just after local midnight is counted from that day; one answered with the clock stepped back, after now, is counted today.
+#[test]
+fn a_card_moves_on_the_local_day_of_its_review_and_never_after_today() {
+    let scene = SessionScene::with_fixture(&AnkiFixture::review_deck_wide(4));
+    let mut session = session_quiet(&scene);
+    let day = CALENDAR.day(scene.clock.peek()) + 1;
+    scene.clock.set(midnight(day) + 1_000);
+    let before = stats_all(&mut session);
+    let next = session.review_new().unwrap();
+    answer(&scene, &mut session, next, Grade::Good, false);
+    let after = stats_all(&mut session);
+    assert_eq!(maturity_on(&after, day - 1), maturity_on(&before, day - 1));
+    assert_eq!(
+        maturity_on(&after, day).learning,
+        maturity_on(&before, day).learning + 1
+    );
+    assert_eq!(
+        after.maturity.as_ref().unwrap().keys().next_back(),
+        Some(&day)
+    );
+    // The clock stepped back two days: the review is after now, and counted today.
+    scene.clock.set(midnight(day) - 2 * DAY_MS + HOUR_MS);
+    let back = stats_all(&mut session);
+    assert_eq!(back.today.day, day - 2);
+    assert_eq!(maturity_on(&back, day - 2), maturity_on(&after, day));
+    assert!(
+        back.maturity
+            .as_ref()
+            .unwrap()
+            .keys()
+            .all(|key| *key <= day - 2)
+    );
+}
+
+/// With no model in use there is no line; a card whose history cannot be built, and a card no longer in the collection, are in no day's count.
+#[test]
+fn the_line_needs_a_model_and_counts_only_usable_cards_still_in_the_collection() {
+    let scene = SessionScene::with_fixture(&AnkiFixture::review_deck_wide(4));
+    let mut session = scene.session_bare();
+    session
+        .anki_import(&scene.scene.collection, AnkiImportReplace::IfNoDeckImport)
+        .unwrap();
+    session.deck_handover(FIXTURE_DECK_TURKISH).unwrap();
+    assert_eq!(stats_all(&mut session).maturity, None);
+    session.model_load_frozen(&scene.frozen).unwrap();
+    let whole = stats_all(&mut session);
+    let first_day = CALENDAR.day(REVIEW_LEARNED_FIRST_MS);
+    let today = whole.today.day;
+    // The learned card's history made unusable by a row with a grade Anki never writes.
+    let mut fixture = AnkiFixture::review_deck_wide(4);
+    fixture.revlog.push(revlog_kind(
+        REVIEW_LEARNED_FIRST_MS + DAY_MS,
+        REVIEW_CARD_LEARNED,
+        7,
+        1,
+    ));
+    fixture.revlog.sort_by_key(|row| row.id);
+    fixture.write(&scene.scene.collection);
+    session
+        .anki_import(&scene.scene.collection, AnkiImportReplace::IfNoDeckImport)
+        .unwrap();
+    let unusable = stats_all(&mut session);
+    assert_eq!(unusable.cards_unusable, 1);
+    assert_eq!(
+        maturity_total(maturity_on(&unusable, today)),
+        maturity_total(maturity_on(&whole, today)) - 1
+    );
+    assert_eq!(
+        maturity_total(maturity_on(&unusable, first_day)),
+        maturity_total(maturity_on(&whole, first_day)) - 1
+    );
+    // The learned card gone from the collection: out of its whole history too.
+    let mut fixture = AnkiFixture::review_deck_wide(4);
+    fixture.cards.retain(|card| card.id != REVIEW_CARD_LEARNED);
+    fixture.write(&scene.scene.collection);
+    session
+        .anki_import(&scene.scene.collection, AnkiImportReplace::IfNoDeckImport)
+        .unwrap();
+    let gone = stats_all(&mut session);
+    assert_eq!(
+        maturity_on(&gone, first_day),
+        maturity_on(&unusable, first_day)
+    );
+    assert_eq!(maturity_on(&gone, today), maturity_on(&unusable, today));
 }

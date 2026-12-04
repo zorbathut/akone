@@ -12,6 +12,8 @@
 //!
 //! **The model's figures** are a snapshot under the model in use and the recall threshold in force, over the cards with a memory (eligible, with an open run). Interval: from the last review to the threshold crossing. Stability: to 90% recall (`STATS_STABILITY_RECALL`). A scheduled card is mature when it still recalls at 90% `STATS_MATURE_MS` after its last review (`stats_memory_mature`), young otherwise. Future due: each scheduled card by the local day of its crossing, already below the threshold apart by the day it fell; cards learning or returning from a lapse, on the scheduler's own timers, are counted as returning soon, undated.
 //!
+//! **Cards over time** (`Stats::maturity`): how many of the scope's cards were learning, relearning, young and mature at the end of each local day, by the card counts' rule applied to each card's history replayed under the model in use (Anki's era too: Anki's intervals are not read). After each review a card is learning in its run's first day and relearning while returning from a lapse in Shuhari (`history::HistoryStep::phase_after`), else mature or young by its state after that review (`stats_memory_mature`); it is out before its first review, from a reset on, and while its state is not finite. A card moves at the review's answer time. The cards are every card the scope holds now, each by its own history, the inactive ones (suspended, still in Anki, those Shuhari can't show) included: for the active cards the last day is the card counts' learning, relearning, young and mature, and the inactive ones are counted on top. No removal of a card is recorded, so a card no longer in the collection is in no day's count. Each refit moves the past.
+//!
 //! **Scope.** The collection: every review of the log and every Anki row, cards no longer in the collection included. A deck: the cards whose home deck in the import in force is the deck or one under it by name (`A` holds `A::B`, never `AB`), with all their history.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -24,7 +26,7 @@ use crate::history::{
     ANKI_KIND_FILTERED, ANKI_KIND_LEARNING, ANKI_KIND_RELEARNING, ANKI_KIND_REVIEW, Grade,
     HistoryCard, HistoryInForce, HistoryPhase, HistoryStep, shuhari_in_force,
 };
-use crate::model::{MODEL_DAY_MS, Model, ModelCrossing, ModelState};
+use crate::model::{MODEL_DAY_MS, Model, ModelCrossing, ModelError, ModelState};
 use crate::study::study_window;
 use crate::{Error, ErrorUser};
 
@@ -34,7 +36,7 @@ pub const STATS_MATURE_MS: i64 = 21 * MODEL_DAY_MS;
 /// The recall a card's stability is the time to, from its last review.
 pub const STATS_STABILITY_RECALL: f32 = 0.9;
 
-/// Whether a card is mature under `model`: its memory `state` after its last review still recalls at `STATS_STABILITY_RECALL` or more `STATS_MATURE_MS` after that review. One evaluation of the recall curve, which falls with time, so it says what a crossing of 90% recall later than 21 days on says (`Model::crossing_time`) without the search. The one test the card counts use.
+/// Whether a card is mature under `model`: its memory `state` after its last review still recalls at `STATS_STABILITY_RECALL` or more `STATS_MATURE_MS` after that review. One evaluation of the recall curve, which falls with time, so it says what a crossing of 90% recall later than 21 days on says (`Model::crossing_time`) without the search. The one test, for the card counts and the cards over time.
 pub fn stats_memory_mature(model: &Model, state: &ModelState) -> bool {
     model.recall(state, STATS_MATURE_MS as u64) >= STATS_STABILITY_RECALL
 }
@@ -403,6 +405,38 @@ pub struct StatsWindows {
     pub all: StatsWindow,
 }
 
+/// Where a card stood, as the cards over time count it (`Stats::maturity`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StatsBand {
+    /// In its run's first day.
+    Learning,
+    /// Returning from a lapse in Shuhari.
+    Relearning,
+    Young,
+    /// `stats_memory_mature`.
+    Mature,
+}
+
+/// The scope's cards in each band at the end of a local day.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StatsMaturity {
+    pub learning: u64,
+    pub relearning: u64,
+    pub young: u64,
+    pub mature: u64,
+}
+
+impl StatsMaturity {
+    fn of_mut(&mut self, band: StatsBand) -> &mut u64 {
+        match band {
+            StatsBand::Learning => &mut self.learning,
+            StatsBand::Relearning => &mut self.relearning,
+            StatsBand::Young => &mut self.young,
+            StatsBand::Mature => &mut self.mature,
+        }
+    }
+}
+
 /// The statistics of one scope as of one moment.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stats {
@@ -416,6 +450,8 @@ pub struct Stats {
     pub retention: StatsRetention,
     /// Cards by the local day of their first review ever, Anki's included.
     pub started: BTreeMap<i32, u64>,
+    /// The scope's cards learning, relearning, young and mature at the end of each local day on which those counts changed, the days between holding the day before's (none before the first); a change after now (a clock stepped back) counts today. Every card the scope holds now, inactive ones included, with its whole history replayed under the model in use (see the module documentation). None with no model in use.
+    pub maturity: Option<BTreeMap<i32, StatsMaturity>>,
     /// Cards of the scope whose history cannot be built (status and Browse say why), of the import in force or not: their Shuhari showings count only in the rolling 24 hours, and their Anki rows by Anki's labels as any.
     pub cards_unusable: u64,
 }
@@ -486,6 +522,15 @@ struct StatsEntry {
     answer: Option<StatsAnswer>,
 }
 
+/// A card's move from one band to another, or into or out of the cards over time (None).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct StatsBandChange {
+    card_id: i64,
+    time_ms: i64,
+    from: Option<StatsBand>,
+    to: Option<StatsBand>,
+}
+
 /// Everything the figures are reduced from that depends on neither the scope, the calendar nor the moment, for one import and one state of the log (its highest `seq`, `store::Store::log_seq`).
 pub(crate) struct StatsTable {
     pub import_event_id: String,
@@ -496,6 +541,8 @@ pub(crate) struct StatsTable {
     decks: Vec<AnkiDeck>,
     /// Cards whose history cannot be built.
     unusable: HashSet<i64>,
+    /// Every move of a card of the import in force between bands, under the model in use; None with none in use.
+    bands: Option<Vec<StatsBandChange>>,
 }
 
 fn stats_mature(previous_ms: Option<i64>, at_ms: i64) -> bool {
@@ -632,6 +679,64 @@ pub(crate) fn stats_cards(
         .collect()
 }
 
+/// Every move of a card between bands, from its history replayed under `model`, appended to `changes`: at each review the band it left the card in (`StatsBand`: by where it then stood, `HistoryStep::phase_after`, and otherwise by its state after it, `Model::states`), out at each reset (`HistoryInstance::closed_at`). A state that is not finite takes the card out until a later one is, as the live state leaves out a card whose state is not.
+fn stats_bands(
+    card_id: i64,
+    history: &HistoryCard,
+    model: &Model,
+    changes: &mut Vec<StatsBandChange>,
+) -> Result<(), Error> {
+    let mut band = None;
+    let mut to = |time_ms: i64, to: Option<StatsBand>| {
+        if to != band {
+            changes.push(StatsBandChange {
+                card_id,
+                time_ms,
+                from: band,
+                to,
+            });
+            band = to;
+        }
+    };
+    let runs = history.instances();
+    let states: Vec<Vec<Result<ModelState, ModelError>>> =
+        runs.iter().map(|run| model.states(run.run())).collect();
+    // The runs before `next_run` are behind: each was out from its close, which comes after its last review and before the next run's first.
+    let mut next_run = 0;
+    for step in history.steps().iter().map(Some).chain([None]) {
+        let until = step.map_or(runs.len(), |step| step.run);
+        while next_run < until {
+            if let Some(closed) = runs[next_run].closed_at() {
+                to(closed.time_ms, None);
+            }
+            next_run += 1;
+        }
+        let Some(step) = step else {
+            break;
+        };
+        let state = states
+            .get(step.run)
+            .and_then(|states| states.get(step.index))
+            .ok_or_else(|| {
+                Error::Internal(format!(
+                    "card {card_id}: its history's review at {} is review {} of run {}, which the run does not hold",
+                    step.time_ms, step.index, step.run
+                ))
+            })?;
+        let band = match (state, step.phase_after) {
+            (Err(_), _) => None,
+            (Ok(_), HistoryPhase::FirstDay) => Some(StatsBand::Learning),
+            (Ok(_), HistoryPhase::LapseReturn) => Some(StatsBand::Relearning),
+            (Ok(state), HistoryPhase::Review) if stats_memory_mature(model, state) => {
+                Some(StatsBand::Mature)
+            }
+            (Ok(_), HistoryPhase::Review) => Some(StatsBand::Young),
+        };
+        to(step.time_ms, band);
+    }
+    Ok(())
+}
+
 /// A review the history took in, as an answer of `kind`.
 fn shuhari_answer(
     kind: StatsKind,
@@ -671,17 +776,19 @@ impl StatsTable {
             cards: BTreeMap::new(),
             decks: Vec::new(),
             unusable: HashSet::new(),
+            bands: None,
         }
     }
 
-    /// Classifies every review and showing of `collected`, read from the log at `log_seq` (see the module documentation), with the import's cards and decks.
+    /// Classifies every review and showing of `collected`, read from the log at `log_seq` (see the module documentation), with the import's cards and decks, and replays the history of each of its cards under `model`, the model in use.
     pub fn build(
         import_event_id: String,
         log_seq: i64,
         collected: &CollectionInputs,
         cards: BTreeMap<i64, StatsCard>,
         decks: Vec<AnkiDeck>,
-    ) -> StatsTable {
+        model: Option<&Model>,
+    ) -> Result<StatsTable, Error> {
         let mut entries = Vec::new();
         let dropped: HashSet<i64> = collected
             .conflicts
@@ -708,8 +815,15 @@ impl StatsTable {
             });
         }
         let mut unusable = HashSet::new();
+        let mut bands = model.map(|_| Vec::new());
         for (&card_id, inputs) in &collected.inputs.cards {
             let history = inputs.history(card_id).ok();
+            // The cards of the import in force only: no removal of a card is recorded, so one no longer in the collection is left out of its whole history.
+            if let (Some(model), Some(bands), Some(history)) = (model, &mut bands, &history)
+                && cards.contains_key(&card_id)
+            {
+                stats_bands(card_id, history, model, bands)?;
+            }
             // The same failure makes the history unusable.
             let in_force = shuhari_in_force(&inputs.reviews, &inputs.corrections).ok();
             if history.is_none() {
@@ -784,14 +898,15 @@ impl StatsTable {
                 });
             }
         }
-        StatsTable {
+        Ok(StatsTable {
             import_event_id,
             log_seq,
             entries,
             cards,
             decks,
             unusable,
-        }
+            bands,
+        })
     }
 
     /// The cards of `scope`; None for the collection, which is every card and every review.
@@ -911,6 +1026,51 @@ fn stats_model(
         }
     }
     figures
+}
+
+/// The cards of the scope in each band at the end of each day its counts change, from the moves `in_scope` holds; a move after `today` counts today.
+fn stats_maturity(
+    changes: &[StatsBandChange],
+    in_scope: impl Fn(&i64) -> bool,
+    calendar: &dyn StatsCalendar,
+    today: i32,
+) -> Result<BTreeMap<i32, StatsMaturity>, Error> {
+    // Each card's moves in time order, so that none leaves a band before the card is counted in it.
+    let mut moves: BTreeMap<i32, Vec<&StatsBandChange>> = BTreeMap::new();
+    for change in changes.iter().filter(|change| in_scope(&change.card_id)) {
+        moves
+            .entry(calendar.day(change.time_ms).min(today))
+            .or_default()
+            .push(change);
+    }
+    let mut counts = StatsMaturity::default();
+    let mut days = BTreeMap::new();
+    for (day, moves) in moves {
+        let before = counts;
+        for &StatsBandChange {
+            card_id,
+            time_ms,
+            from,
+            to,
+        } in moves
+        {
+            if let Some(from) = from {
+                let count = counts.of_mut(from);
+                *count = count.checked_sub(1).ok_or_else(|| {
+                    Error::Internal(format!(
+                        "the cards over time: card {card_id} moves out of {from:?} at {time_ms} (day {day}), where no card of the scope is counted"
+                    ))
+                })?;
+            }
+            if let Some(to) = to {
+                *counts.of_mut(to) += 1;
+            }
+        }
+        if counts != before {
+            days.insert(day, counts);
+        }
+    }
+    Ok(days)
 }
 
 fn card_counts(cards: &[&StatsCard]) -> StatsCardCounts {
@@ -1054,6 +1214,11 @@ pub(crate) fn stats_reduce(
         windows,
         retention,
         started,
+        maturity: table
+            .bands
+            .as_ref()
+            .map(|changes| stats_maturity(changes, in_scope, calendar, today))
+            .transpose()?,
         cards_unusable: table
             .unusable
             .iter()
@@ -1190,6 +1355,181 @@ mod tests {
         assert_eq!((figures.due.later, figures.due.returning), (1, 1));
         assert_eq!(figures.intervals.beyond, 1);
         assert_eq!(figures.difficulty, BTreeMap::from([(50, 5)]));
+    }
+
+    fn row(time_ms: i64, kind: i64, ease: i64, factor: i64) -> crate::history::HistoryAnkiRow {
+        crate::history::HistoryAnkiRow {
+            time_ms,
+            kind,
+            ease,
+            factor,
+            ivl: if kind == ANKI_KIND_LEARNING { -600 } else { 1 },
+            taken_ms: 0,
+        }
+    }
+
+    fn shuhari(place: i64, time_ms: i64, grade: Grade) -> crate::history::HistoryShuhariReview {
+        crate::history::HistoryShuhariReview {
+            review_id: format!("r{place}"),
+            place,
+            time_ms,
+            response: crate::history::HistoryResponse::Graded(grade),
+            guessed: false,
+        }
+    }
+
+    /// The moves `stats_bands` gives a card of these rows and reviews under the library's defaults, as (time, band moved to).
+    fn bands(
+        rows: &[crate::history::HistoryAnkiRow],
+        reviews: &[crate::history::HistoryShuhariReview],
+    ) -> Vec<(i64, Option<StatsBand>)> {
+        let model = Model::new(&crate::model::MODEL_DEFAULT_PARAMETERS).unwrap();
+        let history = HistoryCard::from_reviews(rows, reviews, &[]).unwrap();
+        let mut changes = Vec::new();
+        stats_bands(7, &history, &model, &mut changes).unwrap();
+        // Each move starts where the one before left the card.
+        let mut band = None;
+        for change in &changes {
+            assert_eq!((change.card_id, change.from), (7, band), "{changes:?}");
+            assert_ne!(change.from, change.to);
+            band = change.to;
+        }
+        changes
+            .iter()
+            .map(|change| (change.time_ms, change.to))
+            .collect()
+    }
+
+    const DAY: i64 = MODEL_DAY_MS;
+    const MINUTE: i64 = 60_000;
+
+    /// A card is learning from its first review through its first day, then young (passed on Hard a day on); a pass that puts it past three weeks makes it mature at once, with no young between; a Shuhari lapse on the card learned in Anki makes it relearning until it is recalled, or until an Anki row comes; a reset takes it out, and a Learning row after it brings it back as learning.
+    #[test]
+    fn a_card_moves_between_bands_at_its_reviews() {
+        use StatsBand::{Learning, Mature, Relearning, Young};
+        let learned = [
+            row(0, ANKI_KIND_LEARNING, 3, 0),
+            row(10 * MINUTE, ANKI_KIND_LEARNING, 3, 0),
+            row(DAY, ANKI_KIND_REVIEW, 2, 2500),
+        ];
+        assert_eq!(
+            bands(&learned, &[]),
+            [(0, Some(Learning)), (DAY, Some(Young))]
+        );
+        let mut easy = learned.to_vec();
+        easy.push(row(12 * DAY, ANKI_KIND_REVIEW, 4, 2500));
+        assert_eq!(
+            bands(&easy, &[]),
+            [
+                (0, Some(Learning)),
+                (DAY, Some(Young)),
+                (12 * DAY, Some(Mature))
+            ]
+        );
+        // Failed in Shuhari a month on, failed again in the sitting and recalled at its return.
+        let lapsed = bands(
+            &easy,
+            &[
+                shuhari(1, 60 * DAY, Grade::Again),
+                shuhari(2, 60 * DAY + MINUTE, Grade::Again),
+                shuhari(3, 60 * DAY + 20 * MINUTE, Grade::Good),
+            ],
+        );
+        assert_eq!(&lapsed[..3], &bands(&easy, &[])[..]);
+        assert_eq!(lapsed[3], (60 * DAY, Some(Relearning)));
+        assert_eq!(lapsed[4].0, 60 * DAY + 20 * MINUTE);
+        assert!(matches!(lapsed[4].1, Some(Young | Mature)), "{lapsed:?}");
+        assert_eq!(lapsed.len(), 5);
+        // An Anki row while the lapse return is pending (Anki's own review of a card handed over) ends the return as Anki's rows always do.
+        let mut anki_after = easy.to_vec();
+        anki_after.push(row(60 * DAY + 2 * MINUTE, ANKI_KIND_REVIEW, 3, 2500));
+        let returned = bands(
+            &anki_after,
+            &[
+                shuhari(1, 60 * DAY, Grade::Again),
+                shuhari(2, 60 * DAY + MINUTE, Grade::Again),
+            ],
+        );
+        assert_eq!(&returned[..4], &lapsed[..4]);
+        assert_eq!(returned[4].0, 60 * DAY + 2 * MINUTE);
+        assert!(
+            matches!(returned[4].1, Some(Young | Mature)),
+            "{returned:?}"
+        );
+        assert_eq!(returned.len(), 5);
+        // A "Forget" row takes it out; a Learning row after it starts it again.
+        let mut reset = learned.to_vec();
+        reset.push(row(5 * DAY, crate::history::ANKI_KIND_MANUAL, 0, 0));
+        reset.push(row(6 * DAY, ANKI_KIND_LEARNING, 3, 0));
+        assert_eq!(
+            bands(&reset, &[]),
+            [
+                (0, Some(Learning)),
+                (DAY, Some(Young)),
+                (5 * DAY, None),
+                (6 * DAY, Some(Learning))
+            ]
+        );
+        // A reset never logged: a Learning row after the card's reviews, which closes its run and opens another at the same moment.
+        let mut unlogged = learned.to_vec();
+        unlogged.push(row(6 * DAY, ANKI_KIND_LEARNING, 3, 0));
+        assert_eq!(
+            bands(&unlogged, &[]),
+            [
+                (0, Some(Learning)),
+                (DAY, Some(Young)),
+                (6 * DAY, None),
+                (6 * DAY, Some(Learning))
+            ]
+        );
+        // Cramming and a due date set by hand move nothing.
+        let mut quiet = learned.to_vec();
+        quiet.push(row(2 * DAY, ANKI_KIND_FILTERED, 1, 0));
+        quiet.push(row(3 * DAY, crate::history::ANKI_KIND_MANUAL, 0, 2500));
+        assert_eq!(bands(&quiet, &[]), bands(&learned, &[]));
+        // Rows before the card's first learning run: out until a run opens.
+        assert_eq!(bands(&[row(0, ANKI_KIND_REVIEW, 3, 2500)], &[]), []);
+    }
+
+    /// The counts at the end of each day they change: moves summed by the calendar's day, a day whose moves leave the counts as they were left out, and a move after today counted today.
+    #[test]
+    fn the_counts_change_on_the_days_cards_move() {
+        let calendar = StatsCalendarFixed { offset_ms: 0 };
+        let change = |card_id: i64,
+                      time_ms: i64,
+                      from: Option<StatsBand>,
+                      to: Option<StatsBand>| StatsBandChange {
+            card_id,
+            time_ms,
+            from,
+            to,
+        };
+        let (learning, young) = (Some(StatsBand::Learning), Some(StatsBand::Young));
+        let changes = [
+            change(1, 10 * DAY + 1, None, learning),
+            change(2, 10 * DAY + 2, None, learning),
+            change(1, 12 * DAY, learning, young),
+            // In and out again the same day.
+            change(3, 13 * DAY, None, learning),
+            change(3, 13 * DAY + 5, learning, None),
+            // After today.
+            change(2, 30 * DAY, learning, young),
+        ];
+        let counts = |learning: u64, young: u64| StatsMaturity {
+            learning,
+            young,
+            ..StatsMaturity::default()
+        };
+        assert_eq!(
+            stats_maturity(&changes, |_| true, &calendar, 20).unwrap(),
+            BTreeMap::from([(10, counts(2, 0)), (12, counts(1, 1)), (20, counts(0, 2))])
+        );
+        assert_eq!(
+            stats_maturity(&changes, |card_id| *card_id == 1, &calendar, 20).unwrap(),
+            BTreeMap::from([(10, counts(1, 0)), (12, counts(0, 1))])
+        );
+        // A move out of a band the card is not counted in is a bug.
+        assert!(stats_maturity(&[change(1, 0, young, None)], |_| true, &calendar, 20).is_err());
     }
 
     #[test]

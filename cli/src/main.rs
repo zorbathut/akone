@@ -3547,6 +3547,56 @@ fn stats_text(stats: &Stats, deck: bool) -> String {
             out_line!(out, "  recall now: {}", recall.join(", "));
         }
     }
+    match &stats.maturity {
+        None => out_line!(
+            out,
+            "cards over time: no model in use, so no card is learning, young or mature"
+        ),
+        Some(maturity) => {
+            out_line!(
+                out,
+                "cards over time (the model's view of every card held now, inactive ones included: suspended, in Anki, cannot be shown), at the end of the day:"
+            );
+            out_line!(
+                out,
+                "  {:<10} {:<14} {:>8} {:>10} {:>6} {:>6}",
+                "date",
+                "",
+                "learning",
+                "relearning",
+                "young",
+                "mature"
+            );
+            let first = maturity.keys().next().copied();
+            for (ago, label) in [
+                (730, "2 years ago"),
+                (365, "1 year ago"),
+                (180, "6 months ago"),
+                (90, "3 months ago"),
+                (30, "30 days ago"),
+                (7, "7 days ago"),
+                (0, "today"),
+            ] {
+                let day = today.saturating_sub(ago);
+                if first.is_none_or(|first| day < first) && ago > 0 {
+                    continue;
+                }
+                let counts = maturity
+                    .range(..=day)
+                    .next_back()
+                    .map_or_else(Default::default, |(_, counts)| *counts);
+                out_line!(
+                    out,
+                    "  {:<10} {label:<14} {:>8} {:>10} {:>6} {:>6}",
+                    stats_day_text(day),
+                    counts.learning,
+                    counts.relearning,
+                    counts.young,
+                    counts.mature
+                );
+            }
+        }
+    }
     out_line!(out, "reviews and minutes by day, last 30 days:");
     out_line!(
         out,

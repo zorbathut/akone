@@ -2191,6 +2191,17 @@ pub struct StatsRetention {
     pub all: StatsRetentionWindow,
 }
 
+/// The scope's cards learning, relearning, young and mature at the end of one local day.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StatsMaturity {
+    pub day: i32,
+    pub learning: u64,
+    pub relearning: u64,
+    pub young: u64,
+    pub mature: u64,
+}
+
 /// The statistics of one scope as of now (`shuhari_core::stats::Stats`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -2207,6 +2218,9 @@ pub struct Stats {
     pub retention: StatsRetention,
     /// Cards by the local day of their first review ever, Anki's included. Sorted.
     pub started: Vec<StatsTally>,
+    /// Every card the scope holds now, inactive ones (suspended, still in Anki, can't be shown) included, learning, relearning, young and mature at the end of each local day on which those counts changed, as the model in use replays their histories; a day between holds the day before's, and none are counted before the first. For the active cards the last day is the card counts'; the inactive ones are counted on top. Sorted, the last no later than today. Absent with no model in use.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maturity: Option<Vec<StatsMaturity>>,
     /// Cards whose history cannot be built: their Shuhari showings are in no figure but the rolling 24 hours.
     pub cards_unusable: u64,
 }

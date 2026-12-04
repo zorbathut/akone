@@ -8,9 +8,9 @@ use shuhari_core::stats::{StatsCalendarLocal, StatsScope};
 use crate::app_state::AppState;
 use crate::dto::{
     ErrorReport, Stats, StatsAmount, StatsButtonGroups, StatsButtons, StatsCardCounts, StatsDay,
-    StatsDue, StatsDurations, StatsHour, StatsKinds, StatsModel, StatsPassed, StatsPresses,
-    StatsRequest, StatsRetained, StatsRetention, StatsRetentionWindow, StatsSpan, StatsTally,
-    StatsToday, StatsWindow, StatsWindows,
+    StatsDue, StatsDurations, StatsHour, StatsKinds, StatsMaturity, StatsModel, StatsPassed,
+    StatsPresses, StatsRequest, StatsRetained, StatsRetention, StatsRetentionWindow, StatsSpan,
+    StatsTally, StatsToday, StatsWindow, StatsWindows,
 };
 
 /// The statistics of the collection or of one deck, worked out under the session's lock: the table they are reduced from is kept on the session, so only the first call after an import or a write builds it.
@@ -191,6 +191,7 @@ fn stats_dto(stats: core::Stats) -> Stats {
         windows,
         retention,
         started,
+        maturity,
         cards_unusable,
     } = stats;
     let core::StatsToday {
@@ -265,6 +266,25 @@ fn stats_dto(stats: core::Stats) -> Stats {
             all: retention_window(all),
         },
         started: tallies(&started),
+        maturity: maturity.map(|days| {
+            days.into_iter()
+                .map(|(day, counts)| {
+                    let core::StatsMaturity {
+                        learning,
+                        relearning,
+                        young,
+                        mature,
+                    } = counts;
+                    StatsMaturity {
+                        day,
+                        learning,
+                        relearning,
+                        young,
+                        mature,
+                    }
+                })
+                .collect()
+        }),
         cards_unusable,
     }
 }

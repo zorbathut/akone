@@ -22,6 +22,7 @@ import {
   statsDayDate,
   statsDayOf,
   statsDayPoints,
+  statsDayShortText,
   statsDayText,
   statsDifficultyBars,
   statsDueBars,
@@ -29,6 +30,8 @@ import {
   statsHourBars,
   statsKeyStep,
   statsKindsSummed,
+  statsMaturityBars,
+  statsMaturityOn,
   statsPassedOf,
   statsPassedText,
   statsPercentText,
@@ -462,8 +465,72 @@ describe("the answer's check", () => {
             { key: 9, cards: 1 },
           ],
         }),
+        maturity: [],
       }),
     ).toBeDefined();
+  });
+
+  it("wants the cards over time exactly with a model, in order and no later than today", () => {
+    const withModel = statsFixture({ model: statsModelFixture(), maturity: [maturityOf(STATS_TODAY - 3, 1, 0, 0), maturityOf(STATS_TODAY, 0, 1, 0)] });
+    expect(statsCheck(withModel)).toBeUndefined();
+    expect(statsCheck({ ...withModel, maturity: undefined })).toBeDefined();
+    expect(statsCheck(statsFixture({ maturity: [] }))).toBeDefined();
+    expect(statsCheck({ ...withModel, maturity: [maturityOf(STATS_TODAY, 1, 0, 0), maturityOf(STATS_TODAY - 3, 0, 1, 0)] })).toBeDefined();
+    expect(statsCheck({ ...withModel, maturity: [maturityOf(STATS_TODAY + 1, 1, 0, 0)] })).toBeDefined();
+  });
+});
+
+function maturityOf(day: number, learning: number, young: number, mature: number, relearning = 0) {
+  return { day, learning, relearning, young, mature };
+}
+
+describe("cards over time", () => {
+  const maturity = [
+    maturityOf(STATS_TODAY - 200, 5, 0, 0),
+    maturityOf(STATS_TODAY - 100, 2, 3, 0),
+    maturityOf(STATS_TODAY - 10, 1, 2, 4),
+    maturityOf(STATS_TODAY - 9, 1, 1, 5, 2),
+  ];
+
+  it("carries each day's counts forward to the next change, with none before the first", () => {
+    expect(statsMaturityOn(maturity, STATS_TODAY - 201)).toEqual([0, 0, 0, 0]);
+    expect(statsMaturityOn(maturity, STATS_TODAY - 200)).toEqual([5, 0, 0, 0]);
+    expect(statsMaturityOn(maturity, STATS_TODAY - 101)).toEqual([5, 0, 0, 0]);
+    expect(statsMaturityOn(maturity, STATS_TODAY - 50)).toEqual([2, 0, 3, 0]);
+    expect(statsMaturityOn(maturity, STATS_TODAY)).toEqual([1, 2, 1, 5]);
+    expect(statsMaturityOn([], STATS_TODAY)).toEqual([0, 0, 0, 0]);
+  });
+
+  it("cuts a range with the counts carried in from before it, one bar a day ending today", () => {
+    const bars = statsMaturityBars(statsFixture({ model: statsModelFixture(), maturity }), "month");
+    expect(bars.length).toBe(30);
+    // The first bar is 29 days before today's.
+    expect(bars[0]?.segments).toEqual([2, 0, 3, 0]);
+    expect(bars[18]?.segments).toEqual([2, 0, 3, 0]);
+    expect(bars[19]?.segments).toEqual([1, 0, 2, 4]);
+    expect(bars[20]?.segments).toEqual([1, 2, 1, 5]);
+    expect(bars[29]?.segments).toEqual([1, 2, 1, 5]);
+    // Each bar is labelled by its day, the tooltip by the day it ends.
+    expect(bars[29]?.tick).toBe(statsDayShortText(STATS_TODAY, false));
+    expect(bars[29]?.tooltip[0]).toContain(statsDayText(STATS_TODAY));
+  });
+
+  it("gives each coarsened bar the counts at the end of its last day, not their sum", () => {
+    const stats = statsFixture({ model: statsModelFixture(), maturity });
+    const bars = statsMaturityBars(stats, "year");
+    expect(bars.length).toBeLessThanOrEqual(STATS_BINS_MAX);
+    expect(bars[bars.length - 1]?.segments).toEqual([1, 2, 1, 5]);
+    // Bins of six days ending today: the one before today's holds the changes of 10 and 9 days ago and ends 6 days ago, so it shows the later; the one before it ends 12 days ago.
+    expect(bars[bars.length - 2]?.segments).toEqual([1, 2, 1, 5]);
+    expect(bars[bars.length - 3]?.segments).toEqual([2, 0, 3, 0]);
+    // A bar of six days is labelled by its first day, its tooltip by its last.
+    expect(bars[bars.length - 1]?.tick).toBe(statsDayShortText(STATS_TODAY - 5, false));
+    expect(bars[bars.length - 1]?.tooltip[0]).toContain(statsDayText(STATS_TODAY));
+    const all = statsMaturityBars(stats, "all");
+    expect(all[all.length - 1]?.segments).toEqual([1, 2, 1, 5]);
+    // All of history starts at the first change.
+    expect(all.some((bar) => bar.segments.join() === "5,0,0,0")).toBe(true);
+    expect(statsMaturityBars(statsFixture(), "all")).toEqual([]);
   });
 });
 
