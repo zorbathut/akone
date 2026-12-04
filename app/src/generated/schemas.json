@@ -5167,7 +5167,7 @@
         },
         "StatsCardCounts": {
           "additionalProperties": false,
-          "description": "The scope's cards by their state for browsing; scheduled cards split young and mature by their time to 90% recall.",
+          "description": "The scope's cards by their state for browsing; scheduled cards split young and mature by whether recall is still 90% three weeks after their last review.",
           "properties": {
             "anki": {
               "format": "uint64",

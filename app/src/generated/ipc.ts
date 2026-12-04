@@ -775,7 +775,7 @@ export type StatsButtonGroups = { learn: StatsButtons, young: StatsButtons, matu
 export type StatsButtons = { again: StatsPresses, hard: StatsPresses, good: StatsPresses, easy: StatsPresses, stuck: StatsPresses, };
 
 /**
- * The scope's cards by their state for browsing; scheduled cards split young and mature by their time to 90% recall.
+ * The scope's cards by their state for browsing; scheduled cards split young and mature by whether recall is still 90% three weeks after their last review.
  */
 export type StatsCardCounts = { new: number, learning: number, relearning: number, young: number, mature: number, reset: number, unscheduled: number, suspended: number, anki: number, unsupported: number, };
 

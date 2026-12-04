@@ -2021,7 +2021,7 @@ pub struct StatsToday {
     pub rolling: StatsAmount,
 }
 
-/// The scope's cards by their state for browsing; scheduled cards split young and mature by their time to 90% recall.
+/// The scope's cards by their state for browsing; scheduled cards split young and mature by whether recall is still 90% three weeks after their last review.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StatsCardCounts {

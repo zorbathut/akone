@@ -10,7 +10,7 @@
 //!
 //! **Answers.** The grade in force after corrections (`history::shuhari_in_force`), a stuck press as its own button and a guess counted on the button pressed. A review passed when the model counts it recalled (`history::HistoryInForce::model_grade`: a guess or a stuck press is a failure); an Anki row when its button was above Again. True retention counts Anki rows by Anki's rule (Review rows or `lastIvl` of a day or more, no cramming) and Shuhari reviews that are `Young` or `Mature`.
 //!
-//! **The model's figures** are a snapshot under the model in use and the recall threshold in force, over the cards with a memory (eligible, with an open run). Interval: from the last review to the threshold crossing. Stability: to 90% recall (`STATS_STABILITY_RECALL`), which also splits scheduled cards young and mature. Future due: each scheduled card by the local day of its crossing, already below the threshold apart by the day it fell; cards learning or returning from a lapse, on the scheduler's own timers, are counted as returning soon, undated.
+//! **The model's figures** are a snapshot under the model in use and the recall threshold in force, over the cards with a memory (eligible, with an open run). Interval: from the last review to the threshold crossing. Stability: to 90% recall (`STATS_STABILITY_RECALL`). A scheduled card is mature when it still recalls at 90% `STATS_MATURE_MS` after its last review (`stats_memory_mature`), young otherwise. Future due: each scheduled card by the local day of its crossing, already below the threshold apart by the day it fell; cards learning or returning from a lapse, on the scheduler's own timers, are counted as returning soon, undated.
 //!
 //! **Scope.** The collection: every review of the log and every Anki row, cards no longer in the collection included. A deck: the cards whose home deck in the import in force is the deck or one under it by name (`A` holds `A::B`, never `AB`), with all their history.
 
@@ -33,6 +33,11 @@ pub const STATS_MATURE_MS: i64 = 21 * MODEL_DAY_MS;
 
 /// The recall a card's stability is the time to, from its last review.
 pub const STATS_STABILITY_RECALL: f32 = 0.9;
+
+/// Whether a card is mature under `model`: its memory `state` after its last review still recalls at `STATS_STABILITY_RECALL` or more `STATS_MATURE_MS` after that review. One evaluation of the recall curve, which falls with time, so it says what a crossing of 90% recall later than 21 days on says (`Model::crossing_time`) without the search. The one test the card counts use.
+pub fn stats_memory_mature(model: &Model, state: &ModelState) -> bool {
+    model.recall(state, STATS_MATURE_MS as u64) >= STATS_STABILITY_RECALL
+}
 
 const HOUR_MS: i64 = 3_600_000;
 
@@ -194,13 +199,13 @@ pub struct StatsToday {
     pub rolling: StatsRolling,
 }
 
-/// The cards of the scope by their state for browsing (`card_browse::CardBrowseState`), scheduled cards split by their stability.
+/// The cards of the scope by their state for browsing (`card_browse::CardBrowseState`), scheduled cards split young and mature (`stats_memory_mature`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StatsCardCounts {
     pub new: u64,
     pub learning: u64,
     pub relearning: u64,
-    /// Scheduled, under `STATS_MATURE_MS` to 90% recall.
+    /// Scheduled, and not mature (`stats_memory_mature`).
     pub young: u64,
     pub mature: u64,
     pub reset: u64,
@@ -424,6 +429,8 @@ pub(crate) struct StatsMemory {
     pub crossing: ModelCrossing,
     /// Of `STATS_STABILITY_RECALL`.
     pub stability: ModelCrossing,
+    /// `stats_memory_mature`.
+    pub mature: bool,
     /// Learning, or returning from a lapse.
     pub returning: bool,
 }
@@ -602,6 +609,7 @@ pub(crate) fn stats_cards(
             })?;
             let memory = model.zip(memory(card.id)).map(|(model, live)| StatsMemory {
                 stability: model.crossing_time(&live.state, STATS_STABILITY_RECALL),
+                mature: stats_memory_mature(model, &live.state),
                 state: live.state,
                 last_review_ms: live.last_review_ms,
                 crossing: live.crossing,
@@ -905,12 +913,7 @@ fn card_counts(cards: &[&StatsCard]) -> StatsCardCounts {
             CardBrowseState::Learning => &mut counts.learning,
             CardBrowseState::Relearning => &mut counts.relearning,
             CardBrowseState::Scheduled { .. } => {
-                let mature = card.memory.is_some_and(|memory| match memory.stability {
-                    ModelCrossing::AlreadyBelow => false,
-                    ModelCrossing::At { elapsed_ms } => elapsed_ms >= STATS_MATURE_MS as u64,
-                    ModelCrossing::NotWithin { .. } => true,
-                });
-                if mature {
+                if card.memory.is_some_and(|memory| memory.mature) {
                     &mut counts.mature
                 } else {
                     &mut counts.young
@@ -1142,14 +1145,16 @@ mod tests {
         let model = Model::new(&crate::model::MODEL_DEFAULT_PARAMETERS).unwrap();
         let calendar = StatsCalendarFixed { offset_ms: 0 };
         let now_ms = 20_000 * MODEL_DAY_MS + 12 * HOUR_MS;
+        let state = ModelState::new(10.0, 5.0, 10.0);
         let card = |last_review_ms: i64, crossing: ModelCrossing, returning: bool| StatsCard {
             deck_id: 1,
             state: CardBrowseState::Unscheduled,
             memory: Some(StatsMemory {
-                state: ModelState::new(10.0, 5.0, 10.0),
+                state,
                 last_review_ms,
                 crossing,
                 stability: crossing,
+                mature: stats_memory_mature(&model, &state),
                 returning,
             }),
         };

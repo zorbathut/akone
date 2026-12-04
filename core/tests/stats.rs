@@ -8,13 +8,13 @@ use shuhari_core::anki_read::{AnkiDeck, AnkiDeckKind};
 use shuhari_core::card_browse::CardBrowseState;
 use shuhari_core::event::{EventRevealButton, EventSchedulerReason, card_id_anki_parse};
 use shuhari_core::history::{Grade, HistoryAnkiRow, HistoryCard};
-use shuhari_core::model::{MODEL_DEFAULT_PARAMETERS, Model};
+use shuhari_core::model::{MODEL_DEFAULT_PARAMETERS, Model, ModelCrossing, ModelState};
 use shuhari_core::scheduler::SCHEDULER_LAPSE_RETURN_MS;
 use shuhari_core::session::{Session, SessionNext};
 use shuhari_core::settings::SettingsChange;
 use shuhari_core::stats::{
-    Stats, StatsButtons, StatsCalendar, StatsCalendarFixed, StatsKinds, StatsPassed, StatsScope,
-    StatsSource,
+    STATS_MATURE_MS, STATS_STABILITY_RECALL, Stats, StatsButtons, StatsCalendar,
+    StatsCalendarFixed, StatsKinds, StatsPassed, StatsScope, StatsSource, stats_memory_mature,
 };
 use shuhari_core::store::{AnkiImportReplace, StoreOpenMode};
 use shuhari_core::study::{StudyCounted, StudyLog};
@@ -885,6 +885,17 @@ fn statistics_load_on_the_frozen_stores() {
         assert!(shuhari > 0, "{name}");
         assert!(stats.model.is_some(), "{name}");
         assert_eq!(stats.cards_unusable, 0, "{name}");
+        // Pinned: the young and mature cards of each frozen store.
+        let split = (stats.card_counts.young, stats.card_counts.mature);
+        assert_eq!(
+            split,
+            if name == "store-v2-deck1" {
+                (0, 1)
+            } else {
+                (10, 41)
+            },
+            "{name}"
+        );
         let decks = session.store().index().unwrap().decks().unwrap();
         assert!(decks.len() > 1, "{name}");
         let reviews = |stats: &Stats| {
@@ -1031,4 +1042,55 @@ fn the_table_is_kept_until_the_log_or_the_import_changes() {
     stats_all(&mut session);
     stats_all(&mut session);
     assert_eq!(session.stats_table_builds(), 4);
+}
+
+/// The one evaluation of maturity says what the bisection's crossing of 90% recall says, under the defaults and two fits, over states either side of three weeks and far from it.
+#[test]
+fn a_card_is_mature_exactly_when_its_ninety_percent_crossing_is_past_three_weeks() {
+    let models = [
+        Model::new(&MODEL_DEFAULT_PARAMETERS).unwrap(),
+        Model::new(&frozen_c4()).unwrap(),
+        Model::new(&support::FIT_FLAT_PARAMETERS).unwrap(),
+    ];
+    let (mut mature, mut young) = (0, 0);
+    for model in &models {
+        // From a few minutes to some 30 years, finely enough to cross three weeks at many steps.
+        for stability in (0..6_000).map(|step| 0.005 * 1.002f32.powi(step)) {
+            for difficulty in [1.0, 5.5, 10.0] {
+                for fast in [0.3, 0.8, 1.0] {
+                    let state = ModelState::new(stability, difficulty, stability * fast);
+                    let crossed = match model.crossing_time(&state, STATS_STABILITY_RECALL) {
+                        ModelCrossing::AlreadyBelow => false,
+                        ModelCrossing::At { elapsed_ms } => elapsed_ms > STATS_MATURE_MS as u64,
+                        ModelCrossing::NotWithin { .. } => true,
+                    };
+                    assert_eq!(stats_memory_mature(model, &state), crossed, "{state:?}");
+                    if crossed {
+                        mature += 1;
+                    } else {
+                        young += 1;
+                    }
+                }
+            }
+        }
+    }
+    // The flat fit's recall levels off below 90% at three weeks, so its states are all young.
+    assert!(
+        mature > 1_000 && young > 1_000,
+        "{mature} mature, {young} young"
+    );
+}
+
+/// The frozen C4 parameters, from the committed frozen file.
+fn frozen_c4() -> Vec<f32> {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../research/frozen/owner-2026-11-10.json");
+    let frozen: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    frozen["conditions"]["C4"]["parameters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|value| value.as_f64().unwrap() as f32)
+        .collect()
 }
