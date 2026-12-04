@@ -9,6 +9,7 @@ import { settingsFormTexts, settingsFormUnsaved } from "./settings-form";
 import { browseCardFixture, browseFoundFixture, browseRowFixture } from "./test-support/browse";
 import { deckImportPlanFixture, importSummaryFixture } from "./test-support/deck-import";
 import { indicatorReviewingFixture } from "./test-support/indicator";
+import { statsFixture } from "./test-support/stats";
 import { settingsFixture, statusFixture } from "./test-support/status";
 import { syncStateFixture, syncStateNone } from "./test-support/sync";
 
@@ -289,6 +290,60 @@ describe("the Browse screen", () => {
     await s.app.browseOpen();
     expect(s.app.model.screen).toBe("review");
     expect(s.count("browse_search")).toBe(0);
+  });
+});
+
+describe("the Statistics screen", () => {
+  it("opens from Home only on the whole collection, loads a deck when chosen, and goes back to Home on the back key, reading the status and where syncing stands but starting no round", async () => {
+    const s = scene(statusReady(), true);
+    s.answer("stats", () => statsFixture());
+    await s.app.start();
+    const statuses = s.statuses();
+    const syncReads = s.count("sync_state");
+    await s.app.statsOpen();
+    expect(s.app.model.screen).toBe("stats");
+    expect(s.app.model.stats?.data.kind).toBe("ready");
+    expect(s.calls.filter((call) => call.name === "stats").map((call) => call.request)).toEqual([{}]);
+    expect(s.backListener()).toBeDefined();
+    await s.app.statsController()?.scopeChoose(7);
+    expect(s.app.model.stats?.deckId).toBe(7);
+    expect(s.calls.filter((call) => call.name === "stats").map((call) => call.request)).toEqual([{}, { deck_id: 7 }]);
+    s.backListener()?.();
+    await s.settle();
+    expect(s.app.model.screen).toBe("home");
+    expect(s.app.model.stats).toBeUndefined();
+    expect(s.backListener()).toBeUndefined();
+    expect(s.statuses()).toBe(statuses + 1);
+    expect(s.count("sync_state")).toBe(syncReads + 1);
+    expect(s.count("sync_now")).toBe(0);
+  });
+
+  it("starts a round when the app comes back to the foreground on it, as on Home", async () => {
+    const s = scene(statusReady());
+    s.answer("stats", () => statsFixture());
+    await s.app.start();
+    await s.app.statsOpen();
+    s.app.visibilityChanged(true);
+    await s.settle();
+    expect(s.count("sync_push")).toBe(1);
+    s.app.visibilityChanged(false);
+    await s.settle();
+    expect(s.app.model.screen).toBe("stats");
+    expect(s.count("sync_now")).toBe(1);
+  });
+
+  it("does not open over a page of Home or the review screen", async () => {
+    const s = scene(statusReady());
+    s.answer("stats", () => statsFixture());
+    await s.app.start();
+    s.app.homePageOpen("collection");
+    await s.app.statsOpen();
+    expect(s.app.model.screen).toBe("home");
+    s.app.homePageBack();
+    await s.app.reviewStart(false);
+    await s.app.statsOpen();
+    expect(s.app.model.screen).toBe("review");
+    expect(s.count("stats")).toBe(0);
   });
 });
 

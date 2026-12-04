@@ -4,6 +4,7 @@ import BrowseScreen from "./browse-screen.svelte";
 import HomeScreen from "./home-screen.svelte";
 import NoticeArea from "./notice-area.svelte";
 import ReviewScreen from "./review-screen.svelte";
+import StatsScreen from "./stats-screen.svelte";
 
 let { app }: { app: AppModel } = $props();
 const model = $derived(app.model);
@@ -50,6 +51,8 @@ function visibilityChanged(event: Event): void {
       <ReviewScreen {app} view={model.review} />
     {:else if model.screen === "browse" && model.browse !== undefined}
       <BrowseScreen {app} view={model.browse} />
+    {:else if model.screen === "stats" && model.stats !== undefined}
+      <StatsScreen {app} view={model.stats} />
     {:else if model.screen === "home"}
       <HomeScreen {app} />
     {/if}

@@ -115,7 +115,10 @@ function run(task: Promise<void>): void {
         <p class="muted" data-indicator-note>{INDICATOR_NOTE}</p>
       {/if}
       {#if status?.import_latest !== undefined}
-        <p><button type="button" data-action="browse" disabled={busy} onclick={() => run(app.browseOpen())}>Browse cards</button></p>
+        <p class="tools">
+          <button type="button" data-action="browse" disabled={busy} onclick={() => run(app.browseOpen())}>Browse cards</button>
+          <button type="button" data-action="stats" disabled={busy} onclick={() => run(app.statsOpen())}>Statistics</button>
+        </p>
       {/if}
       {#if notices.length > 0}
         <details class="notices">
@@ -194,6 +197,11 @@ function run(task: Promise<void>): void {
   }
   .notices {
     margin-top: 0.6em;
+  }
+  .tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5em;
   }
   .level {
     font-size: 1.15em;

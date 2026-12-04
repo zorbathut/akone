@@ -12,6 +12,29 @@
   --error-fg: #8a1c1c;
   --warning-bg: #fff4d6;
   --warning-fg: #6b4e00;
+  /* Chart series, in this fixed order (checked for colour-blind separation of neighbours on this background); the greys are for cards Shuhari does not schedule, `--series-guessed` for answers marked as a guess, `--series-plain` for a chart of one series, the steps for the calendar's shades, least first. */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-grey-1: #c3c8cf;
+  --series-grey-2: #9ca3af;
+  --series-grey-3: #7c838e;
+  --series-grey-4: #5f6670;
+  --series-grey-5: #434951;
+  --series-guessed: #2b2f36;
+  --series-plain: #5a6f8c;
+  --series-line: #1d1d1f;
+  --chart-grid: #e7e7e7;
+  --chart-axis: #c2c2c2;
+  --sequential-1: #cce3fd;
+  --sequential-2: #84b9f3;
+  --sequential-3: #338ced;
+  --sequential-4: #1b64be;
+  --sequential-5: #0e3d7e;
   color-scheme: light dark;
   font-family: system-ui, sans-serif;
   font-size: 15px;
@@ -31,6 +54,28 @@
     --error-fg: #ffd2d2;
     --warning-bg: #403411;
     --warning-fg: #ffe9a8;
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --series-4: #d28e05;
+    --series-5: #e24d8b;
+    --series-6: #0aac23;
+    --series-7: #9887ef;
+    --series-grey-1: #4b515a;
+    --series-grey-2: #646b75;
+    --series-grey-3: #7f8690;
+    --series-grey-4: #9aa1ab;
+    --series-grey-5: #b9bec5;
+    --series-guessed: #dfe2e6;
+    --series-plain: #8fa3bf;
+    --series-line: #e8e8ea;
+    --chart-grid: #303030;
+    --chart-axis: #474747;
+    --sequential-1: #0e3d7e;
+    --sequential-2: #1757ac;
+    --sequential-3: #2370cd;
+    --sequential-4: #519ced;
+    --sequential-5: #9dc8f7;
   }
 }
 
@@ -101,6 +146,36 @@ code {
   font-size: 0.9em;
 }
 
+/* A small button that is on or off (`aria-pressed`), alone or in a row of them choosing one (`.choices`): Statistics' ranges and toggles. */
+.choice {
+  padding: 0.2em 0.6em;
+  font-size: 0.85em;
+}
+
+.choice[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+
+.choices {
+  display: inline-flex;
+}
+
+.choices .choice {
+  border-radius: 0;
+  margin-left: -1px;
+}
+
+.choices .choice:first-child {
+  border-radius: 6px 0 0 6px;
+  margin-left: 0;
+}
+
+.choices .choice:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
 /* Touch screens (the Android app): no key hints, and room for a finger. The page's container is kept clear of the system bars natively (`MainActivity`); the safe-area padding covers a WebView that reports them to the page instead. */
 @media (pointer: coarse) {
   #app {
@@ -112,6 +187,9 @@ code {
   }
   button {
     min-height: 2.75rem;
+  }
+  .choice {
+    min-height: 2.4rem;
   }
 }
 

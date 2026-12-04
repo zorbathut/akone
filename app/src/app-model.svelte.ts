@@ -1,4 +1,4 @@
-// The app's state for the views: which screen is up, the home screen's data, the review and Browse screens' controllers, and the notices shown to the user. Glue between the commands and the views; the logic worth testing lives in `review-screen.ts`, `browse.ts`, `home-model.ts`, `deck-import.ts` and `ipc.ts`.
+// The app's state for the views: which screen is up, the home screen's data, the review, Browse and Statistics screens' controllers, and the notices shown to the user. Glue between the commands and the views; the logic worth testing lives in `review-screen.ts`, `browse.ts`, `stats.ts`, `home-model.ts`, `deck-import.ts` and `ipc.ts`.
 
 import { type BrowseController, type BrowseView, browseControllerCreate } from "./browse";
 import { DECK_IMPORT_INITIAL, type DeckImportFields, type DeckImportSection, deckImportRunRequest } from "./deck-import";
@@ -39,6 +39,7 @@ import {
   settingsFormUnsaved,
 } from "./settings-form";
 import type { SoundPlayer } from "./sound-player";
+import { type StatsController, type StatsView, statsControllerCreate } from "./stats";
 
 export type Notice = { readonly id: number; readonly level: "error" | "warning"; readonly text: string };
 
@@ -60,7 +61,7 @@ type AppModelState = {
   info?: AppInfo;
   /** Why the app cannot go on (it could not start, or a bug left its state untrustworthy); nothing else is shown then. */
   fatal?: string;
-  screen: "home" | "review" | "browse";
+  screen: "home" | "review" | "browse" | "stats";
   /** Which of Home's pages is up while `screen` is Home. The pages share Home's status, its refreshing and its following of sync; the app always starts on main. */
   homePage: HomePage;
   /** The Settings page's form: the user's edits and where saving them stands. */
@@ -82,6 +83,7 @@ type AppModelState = {
   notices: Notice[];
   review?: ReviewView;
   browse?: BrowseView;
+  stats?: StatsView;
   /** The time the views render times against, updated each minute (so "today" stays right past midnight). */
   nowMs: number;
 };
@@ -111,6 +113,7 @@ export function appModelCreate(deps: AppDeps) {
   let noticeNext = 1;
   let controller: ReviewController | undefined;
   let browseController: BrowseController | undefined;
+  let statsController: StatsController | undefined;
   let outlookTimerCancel: (() => void) | undefined;
   let syncTimerCancel: (() => void) | undefined;
   /** The sync state's generation Home last acted on: a round that took events in or ended since makes Home read the status again. */
@@ -268,9 +271,10 @@ export function appModelCreate(deps: AppDeps) {
     }
   }
 
-  /** The back key on the review and Browse screens and on Home's pages does what their Back button does; Home's main page leaves the key to the platform. Called wherever the screen or Home's page changes. */
+  /** The back key on the review, Browse and Statistics screens and on Home's pages does what their Back button does; Home's main page leaves the key to the platform. Called wherever the screen or Home's page changes. */
   function backKeyFollowScreen(): void {
-    const listening = model.screen === "review" || model.screen === "browse" || (model.screen === "home" && model.homePage !== "main");
+    const listening =
+      model.screen === "review" || model.screen === "browse" || model.screen === "stats" || (model.screen === "home" && model.homePage !== "main");
     if (listening && backKeyStop === undefined) {
       backKeyStop = deps.backButtonListen?.(backKeyPressed);
     } else if (!listening && backKeyStop !== undefined) {
@@ -286,6 +290,10 @@ export function appModelCreate(deps: AppDeps) {
     }
     if (model.screen === "browse") {
       browseController?.back();
+      return;
+    }
+    if (model.screen === "stats") {
+      statsController?.back();
       return;
     }
     // A press while Back is disabled (a step running, a card loading) is dropped, as a tap on the disabled button would be.
@@ -693,6 +701,41 @@ export function appModelCreate(deps: AppDeps) {
       return browseController;
     },
 
+    /** Opens the Statistics screen, from Home's main page only, on the whole collection; a press while a home command runs is an expected double click and is dropped. */
+    statsOpen(): Promise<void> {
+      if (model.screen !== "home" || model.homePage !== "main" || model.homeBusy) {
+        return Promise.resolve();
+      }
+      outlookTimerClear();
+      syncTimerClear();
+      const created = statsControllerCreate({
+        load: (request) => deps.run("stats", request),
+        onChange: (view) => {
+          model.stats = view;
+        },
+        onLeave: () => {
+          statsController = undefined;
+          model.stats = undefined;
+          model.screen = "home";
+          backKeyFollowScreen();
+          statusLoad().catch(errorShow);
+          // Nothing was written there, so no round, unlike after a sitting or Browse; where syncing stands is read again, so that a round under way when Statistics opened is followed again.
+          syncRun("sync_state").catch(errorShow);
+        },
+        onError: (error) => {
+          console.error(`[shuhari] ${errorText(error)}`);
+        },
+      });
+      statsController = created;
+      model.screen = "stats";
+      backKeyFollowScreen();
+      return created.start();
+    },
+
+    statsController(): StatsController | undefined {
+      return statsController;
+    },
+
     reviewController(): ReviewController | undefined {
       return controller;
     },
@@ -710,11 +753,11 @@ export function appModelCreate(deps: AppDeps) {
       model.nowMs = deps.now();
     },
 
-    /** The page became hidden (the app went to the background, or the window was minimised) or visible again. Hidden, this store's events are sent at once, as Android may freeze the app soon after; visible again on Home, a round. */
+    /** The page became hidden (the app went to the background, or the window was minimised) or visible again. Hidden, this store's events are sent at once, as Android may freeze the app soon after; visible again on Home or Statistics (which writes nothing, so a round cannot cross it), a round, so that coming back to the app takes in what other devices did. */
     visibilityChanged(hidden: boolean): void {
       if (hidden) {
         syncRun("sync_push").catch(errorShow);
-      } else if (model.screen === "home") {
+      } else if (model.screen === "home" || model.screen === "stats") {
         syncRun("sync_now").catch(errorShow);
       }
     },
@@ -768,6 +811,7 @@ export function appModelCreate(deps: AppDeps) {
       outlookTimerClear();
       syncTimerClear();
       browseController?.destroy();
+      statsController?.destroy();
       await controller?.close();
     },
   };
