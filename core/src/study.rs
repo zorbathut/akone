@@ -47,6 +47,32 @@ pub fn study_reason_early(reason: &EventSchedulerReason) -> bool {
     }
 }
 
+/// The ends of the showings that count as the last 24 hours' study: those in `(after_ms, until_ms]`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StudyWindow {
+    pub after_ms: i64,
+    pub until_ms: i64,
+}
+
+impl StudyWindow {
+    pub fn holds(&self, end_ms: i64) -> bool {
+        end_ms > self.after_ms && end_ms <= self.until_ms
+    }
+}
+
+/// The last 24 hours as of `now_ms`: showings ending in `(now − 24 h, now + 24 h]`, those of the day before and any timed up to a day ahead by a clock somewhat fast (see the module documentation).
+pub fn study_window(now_ms: i64) -> StudyWindow {
+    StudyWindow {
+        after_ms: now_ms.saturating_sub(STUDY_WINDOW_MS),
+        until_ms: now_ms.saturating_add(STUDY_WINDOW_MS),
+    }
+}
+
+/// Whether the card a record decided was picked as not yet due (`study_reason_early`); a record that states no reason, written before reasons existed, was not.
+pub fn study_record_early(record: &EventSchedulerRecord) -> bool {
+    record.pick_reason.as_ref().is_some_and(study_reason_early)
+}
+
 /// One showing's study time and when it ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StudyShowing {
@@ -122,10 +148,7 @@ impl StudyShowing {
             active_ms: span_ms
                 .saturating_sub(unfocused_ms)
                 .clamp(0, STUDY_SHOWING_MAX_MS),
-            early: scheduler
-                .pick_reason
-                .as_ref()
-                .is_some_and(study_reason_early),
+            early: study_record_early(scheduler),
         }
     }
 }
@@ -186,13 +209,10 @@ impl StudyLog {
             .fold(0, i64::saturating_add)
     }
 
-    /// Study time in the last 24 hours as of `now_ms` of the showings `counted` counts: those ending in `(now − 24 h, now + 24 h]` (see the module documentation).
+    /// Study time in the last 24 hours as of `now_ms` of the showings `counted` counts: those ending in `study_window(now_ms)`.
     pub fn milliseconds(&self, now_ms: i64, counted: StudyCounted) -> i64 {
-        self.milliseconds_between(
-            now_ms.saturating_sub(STUDY_WINDOW_MS),
-            now_ms.saturating_add(STUDY_WINDOW_MS),
-            counted,
-        )
+        let StudyWindow { after_ms, until_ms } = study_window(now_ms);
+        self.milliseconds_between(after_ms, until_ms, counted)
     }
 
     /// `milliseconds` in minutes.
