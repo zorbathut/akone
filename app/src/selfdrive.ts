@@ -18,6 +18,8 @@
 //
 // Script `browse`: the Browse screen, run by `scripts/selfdrive-browse.sh` on the scene `selfdrive_scene_browse_write` writes (the stage4 scene, its learned card with a picture on its back and the only card due, and 30 more cards in the Default deck, not handed over), imported, its Turkish deck handed over and the library's defaults in use. Start, which must put up the learned card, and answer it Good, so that it has Shuhari's history beside Anki's; back to Home; Browse cards, every card listed; a search typed; the learned card chosen, in full with its picture and history; Escape back to the listing, Escape in the search box clearing it, Escape back to Home; the window made phone-width, Browse cards again, the listing, the learned card in its place, and back. The review is written to the store, so run it on a scratch store.
 
+// Script `stats`: the Statistics screen, run by `scripts/selfdrive-stats.sh` on the store `selfdrive_scene_stats_write` writes (up to a year of Anki history in the Turkish deck and its subdeck Fiiller, handed over four weeks ago, and a Shuhari sitting a day since that left a backlog, under the library's defaults). Statistics from Home, the whole collection, snapped a screenful at a time; the backlog snapped; a few more of its choices made (time rather than count, a year of reviews, inactive cards apart, every interval, the year before in the calendar) and a bar's tooltip by hover; the subdeck chosen; Escape back to Home; the window made phone-width, Statistics again, snapped a screenful at a time, a bar's tooltip by a tap, and Back. Fails if the page is wider than the window, or a tooltip does not show. Writes nothing, but opening the app may (a backup at close), so run it on a scratch store.
+
 // Script `home`: Home as the store has it, and nothing else: the script waits for Home, snapshots it, logs its level, why it is that level, the cards left unfinished and the lines pointing to its pages, snapshots each of its pages; then, on Settings, edits a setting and presses Back, the warning of unsaved changes, Keep editing, Back again, Discard, and checks that the settings in force are as they were; then Escape on Collection with the focus outside any field, back on main; and closes the window. Opening the app may still write to the store (a backup at close, say), so run it on a scratch copy all the same.
 //
 // The scene: the collection `selfdrive_scene_write` writes (`app/src-tauri/tests/selfdrive_scene.rs`), its Turkish deck handed over and a model loaded. Where the script needs the next question at once, after a guessed card, a card never shown must be on offer, since a failed card comes back only after its re-show gap and a lapse later still; the script checks that before it relies on it.
@@ -71,7 +73,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 export type SelfdriveScript = {
-  readonly name: "stage4" | "indicator" | "efficiency" | "frame" | "fit" | "autofit" | "home" | "sync" | "deck" | "browse";
+  readonly name: "stage4" | "indicator" | "efficiency" | "frame" | "fit" | "autofit" | "home" | "sync" | "deck" | "browse" | "stats";
   readonly threshold: string | undefined;
   readonly handover: string | undefined;
   readonly hold: boolean;
@@ -102,7 +104,8 @@ export function selfdriveScriptParse(text: string): SelfdriveScript {
     name !== "home" &&
     name !== "sync" &&
     name !== "deck" &&
-    name !== "browse"
+    name !== "browse" &&
+    name !== "stats"
   ) {
     throw new Error(`unknown self-drive script ${name}`);
   }
@@ -335,6 +338,10 @@ export async function selfdriveRun(scriptText: string, deps: SelfdriveDeps): Pro
   }
 
   function describe(): string {
+    const stats = app.model.stats;
+    if (app.model.screen === "stats" && stats !== undefined) {
+      return `stats; scope ${stats.deckId ?? "collection"}; ${stats.data.kind}`;
+    }
     const browse = app.model.browse;
     if (app.model.screen === "browse" && browse !== undefined) {
       return `browse; query ${JSON.stringify(browse.query)}; listing ${browse.list.kind}; card ${browse.detail === undefined ? "none" : browse.detail.kind}`;
@@ -1093,6 +1100,108 @@ export async function selfdriveRun(scriptText: string, deps: SelfdriveDeps): Pro
     await waitFor("the home screen", homeReady);
   }
 
+  /** The `stats` script (see the top of this file). */
+  async function statsRun(): Promise<void> {
+    const loaded = (deckId: number | undefined) => () => {
+      const stats = app.model.stats;
+      return app.model.screen === "stats" && stats?.data.kind === "ready" && stats.deckId === deckId && document.querySelector("[data-section]") !== null;
+    };
+    /** Fails if anything makes the page wider than the window. */
+    const fits = (where: string) => {
+      for (const box of [document.documentElement, element("[data-stats-body]")]) {
+        if (box.scrollWidth > box.clientWidth + 1) {
+          throw new Error(`${where}: ${box.tagName.toLowerCase()} is ${box.scrollWidth} px wide in ${box.clientWidth} px`);
+        }
+      }
+      log(`${where}: nothing wider than the window (${document.documentElement.clientWidth} px)`);
+    };
+    /** Snaps the screen a screenful at a time, from the top. */
+    const pages = async (name: string) => {
+      const body = element("[data-stats-body]");
+      body.scrollTop = 0;
+      let page = 1;
+      for (;;) {
+        await snap(`${name}-${page}`);
+        const before = body.scrollTop;
+        body.scrollTop = before + body.clientHeight * 0.9;
+        await sleep(100);
+        if (body.scrollTop <= before) {
+          break;
+        }
+        page += 1;
+      }
+      body.scrollTop = 0;
+    };
+    /** Shows the tooltip of the last bar of a chart, by a hover of the mouse or a tap. */
+    const tooltip = async (chart: string, how: "mouse" | "touch") => {
+      const marks = document.querySelectorAll(`[data-chart="${chart}"] [data-hit]`);
+      const mark = marks[marks.length - 1];
+      if (mark === undefined) {
+        throw new Error(`the ${chart} chart has no marks`);
+      }
+      mark.scrollIntoView({ block: "center" });
+      log(`${how === "mouse" ? "hover" : "tap"} on the last mark of ${chart}`);
+      mark.dispatchEvent(new PointerEvent(how === "mouse" ? "pointerover" : "pointerdown", { bubbles: true, pointerType: how }));
+      if (how === "touch") {
+        mark.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      }
+      await waitFor(`the ${chart} tooltip`, () => document.querySelector(`[data-chart="${chart}"] [data-chart-tooltip]`) !== null);
+      log(`${chart} tooltip: ${document.querySelector(`[data-chart="${chart}"] [data-chart-tooltip]`)?.textContent?.replace(/\s+/g, " ").trim()}`);
+    };
+    await click("stats");
+    await waitFor("the collection's statistics", loaded(undefined));
+    log(`sections: ${[...document.querySelectorAll("[data-section]")].map((section) => section.getAttribute("data-section")).join(", ")}`);
+    log(`today: ${element("[data-stats-today]").textContent}; last 24 hours: ${element("[data-stats-rolling]").textContent}`);
+    fits("desktop");
+    await pages("stats-collection");
+    await click("due-backlog");
+    element('[data-section="future-due"]').scrollIntoView();
+    log(`future due: ${element('[data-section="future-due"]').textContent?.replace(/\s+/g, " ").slice(0, 300)}`);
+    await snap("stats-backlog");
+    for (const action of ["reviews-measure:time", "reviews-range:year", "separate-inactive", "intervals-cap:all", "calendar-previous"]) {
+      await click(action);
+    }
+    await tooltip("reviews", "mouse");
+    await snap("stats-reviews-tooltip");
+    const plot = element('[data-chart="reviews"] button');
+    log('key "Escape" on the reviews chart with its tooltip up');
+    plot.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await waitFor(
+      "the tooltip gone, Statistics still up",
+      () => document.querySelector('[data-chart="reviews"] [data-chart-tooltip]') === null && app.model.screen === "stats",
+    );
+    const subdeck = app.model.status?.decks.find((deck) => deck.name.endsWith("::Fiiller"));
+    if (subdeck === undefined) {
+      throw new Error("the scene has no deck Fiiller");
+    }
+    const scope = element('[data-field="stats-scope"]');
+    if (!(scope instanceof HTMLSelectElement)) {
+      throw new Error("the scope picker is not a select");
+    }
+    log(`choose ${subdeck.name}`);
+    scope.value = String(subdeck.deck_id);
+    scope.dispatchEvent(new Event("change", { bubbles: true }));
+    await waitFor("the subdeck's statistics", loaded(subdeck.deck_id));
+    log(`subdeck today: ${element("[data-stats-today]").textContent}`);
+    await pages("stats-subdeck");
+    // The picker let go of the focus once the scope was chosen, so Escape where the focus is now leaves.
+    const focused = document.activeElement instanceof HTMLElement ? document.activeElement : document.body;
+    log(`key "Escape" on ${focused.tagName.toLowerCase()}`);
+    focused.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await waitFor("the home screen", homeReady);
+    log("window 400 x 800");
+    await deps.run("selfdrive_window_size", { width: 400, height: 800 });
+    await waitFor("the window at phone width", () => window.innerWidth <= 420);
+    await click("stats");
+    await waitFor("the collection's statistics", loaded(undefined));
+    fits("phone");
+    await pages("stats-phone");
+    await tooltip("hours", "touch");
+    await snap("stats-phone-tooltip");
+    await click("stats-back");
+    await waitFor("the home screen", homeReady);
+  }
+
   // The app exits with a failure status when the script failed, so that whoever ran it can tell without reading the log.
   let failed = false;
   try {
@@ -1115,6 +1224,12 @@ export async function selfdriveRun(scriptText: string, deps: SelfdriveDeps): Pro
     }
     if (script.name === "deck" && script.package !== undefined && script.import !== undefined) {
       await deckRun(script.package, script.import);
+      log(`done; closing the window with ${describe()}`);
+      await deps.run("selfdrive_close", { failed: false });
+      return;
+    }
+    if (script.name === "stats") {
+      await statsRun();
       log(`done; closing the window with ${describe()}`);
       await deps.run("selfdrive_close", { failed: false });
       return;
