@@ -357,12 +357,19 @@ impl HistoryPhase {
     }
 }
 
-/// One Shuhari review the history took in, with where the card stood just before it.
+/// One review the history took in, an Anki row or a Shuhari review, with where the card stood just before it and just after it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct HistoryShuhariStep {
-    /// The review's place in the fold.
-    pub place: i64,
+pub struct HistoryStep {
+    /// A Shuhari review's place in the fold; None for an Anki row.
+    pub place: Option<i64>,
+    pub time_ms: i64,
+    /// The run it was taken into (`HistoryCard::instances`) and its index among that run's reviews.
+    pub run: usize,
+    pub index: usize,
+    /// Where the card stood just before it: the phase of the review itself (`HistoryCard::phase_now` as it then was).
     pub phase: HistoryPhase,
+    /// Where it stood just after it, with its run open: the phase a review made next would be in.
+    pub phase_after: HistoryPhase,
     /// When the review before it in its run was made, as the history has it; None for a review that opens a run.
     pub previous_ms: Option<i64>,
 }
@@ -376,14 +383,14 @@ pub struct HistoryCard {
     lapses: usize,
     failure_since_lapse: Option<HistoryFailure>,
     learning: Option<HistoryLearning>,
-    /// Every Shuhari review taken in, in fold order.
-    shuhari_steps: Vec<HistoryShuhariStep>,
+    /// Every review taken in, in merge order.
+    steps: Vec<HistoryStep>,
 }
 
 impl HistoryCard {
-    /// Every Shuhari review the history took in, in fold order, with where the card stood just before it. A review made of the card past its first day (any phase but `HistoryPhase::FirstDay`) had a run open whose first day was over before it: never a first exposure, nor a review of a first day, the one that ends it included.
-    pub fn shuhari_steps(&self) -> &[HistoryShuhariStep] {
-        &self.shuhari_steps
+    /// Every review the history took in, Anki rows and Shuhari reviews, in merge order (so its Shuhari reviews in fold order), with where the card stood just before and just after each. A review made of the card past its first day (a `phase` other than `HistoryPhase::FirstDay`) had a run open whose first day was over before it: never a first exposure, nor a review of a first day, the one that ends it included.
+    pub fn steps(&self) -> &[HistoryStep] {
+        &self.steps
     }
 
     pub fn instances(&self) -> &[HistoryInstance] {
@@ -473,7 +480,7 @@ impl HistoryCard {
         let mut learning: Option<HistoryLearning> = None;
         // Whether an Anki Learning row here would continue the run rather than start one.
         let mut learning_continues = false;
-        let mut shuhari_steps = Vec::new();
+        let mut steps = Vec::new();
         for entry in entries {
             match entry {
                 Entry::Anki(row) => {
@@ -495,6 +502,7 @@ impl HistoryCard {
                     let grade = Grade::from_rating(row.ease);
                     let is_learning = grade.is_some() && row.kind == ANKI_KIND_LEARNING;
                     let key = HistoryKey::anki(row.time_ms);
+                    let phase = HistoryPhase::of(open, learning, failure_since_lapse);
                     if is_learning && !learning_continues {
                         if open {
                             run_close(&mut instances, key);
@@ -514,12 +522,22 @@ impl HistoryCard {
                             learning_step(learning, &instances, grade, row.time_ms)
                         };
                         first_day_step(&mut instances, before, learning, key);
-                        instance_last(&mut instances).reviews.push(HistoryReview {
-                            time_ms: row.time_ms,
-                            grade,
-                        });
+                        let previous_ms = review_push(
+                            &mut instances,
+                            HistoryReview {
+                                time_ms: row.time_ms,
+                                grade,
+                            },
+                        );
                         lapsed = false;
                         failure_since_lapse = None;
+                        steps.push(step_taken(
+                            &instances,
+                            None,
+                            phase,
+                            HistoryPhase::of(true, learning, failure_since_lapse),
+                            previous_ms,
+                        ));
                     }
                     learning_continues = is_learning;
                 }
@@ -528,19 +546,7 @@ impl HistoryCard {
                     place,
                     grade,
                 } => {
-                    shuhari_steps.push(HistoryShuhariStep {
-                        place,
-                        phase: HistoryPhase::of(open, learning, failure_since_lapse),
-                        previous_ms: open
-                            .then(|| {
-                                instances
-                                    .last()?
-                                    .reviews
-                                    .last()
-                                    .map(|review| review.time_ms)
-                            })
-                            .flatten(),
-                    });
+                    let phase = HistoryPhase::of(open, learning, failure_since_lapse);
                     if open {
                         let run = &instance_last(&mut instances).reviews;
                         let recalled = run.iter().any(|review| review.grade != Grade::Again);
@@ -568,14 +574,19 @@ impl HistoryCard {
                         learning,
                         HistoryKey::shuhari(time_ms, place),
                     );
-                    instance_last(&mut instances)
-                        .reviews
-                        .push(HistoryReview { time_ms, grade });
+                    let previous_ms = review_push(&mut instances, HistoryReview { time_ms, grade });
                     if grade != Grade::Again {
                         lapsed = false;
                     }
                     failure_since_lapse = (lapsed && grade == Grade::Again)
                         .then_some(HistoryFailure { time_ms, place });
+                    steps.push(step_taken(
+                        &instances,
+                        Some(place),
+                        phase,
+                        HistoryPhase::of(true, learning, failure_since_lapse),
+                        previous_ms,
+                    ));
                     learning_continues = true;
                 }
             }
@@ -586,11 +597,11 @@ impl HistoryCard {
             lapses,
             failure_since_lapse,
             learning: if open { learning } else { None },
-            shuhari_steps,
+            steps,
         })
     }
 
-    /// Where the card stands now: the phase a review made now would be in (`shuhari_steps`), with no run open that of a first showing.
+    /// Where the card stands now: the phase a review made now would be in (`steps`), with no run open that of a first showing.
     pub fn phase_now(&self) -> HistoryPhase {
         HistoryPhase::of(self.open, self.learning, self.failure_since_lapse)
     }
@@ -676,6 +687,35 @@ fn first_day_step(
         && let Some(first_day) = &mut instance_last(instances).first_day
     {
         first_day.end = HistoryFirstDayEnd::Ended { last: key };
+    }
+}
+
+/// Takes `review` into the open run; when the review before it in that run was made, None if it opens the run.
+fn review_push(instances: &mut [HistoryInstance], review: HistoryReview) -> Option<i64> {
+    let run = instance_last(instances);
+    let previous_ms = run.reviews.last().map(|before| before.time_ms);
+    run.reviews.push(review);
+    previous_ms
+}
+
+/// The step of the review just taken into the open run.
+fn step_taken(
+    instances: &[HistoryInstance],
+    place: Option<i64>,
+    phase: HistoryPhase,
+    phase_after: HistoryPhase,
+    previous_ms: Option<i64>,
+) -> HistoryStep {
+    let run = instances.len() - 1;
+    let reviews = &instances[run].reviews;
+    HistoryStep {
+        place,
+        time_ms: reviews[reviews.len() - 1].time_ms,
+        run,
+        index: reviews.len() - 1,
+        phase,
+        phase_after,
+        previous_ms,
     }
 }
 

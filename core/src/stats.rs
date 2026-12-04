@@ -2,7 +2,7 @@
 //!
 //! **Two steps.** Every review and showing of the log and every Anki row of the import in force is classified once per import and reading of the log, with every card's state and memory (`StatsTable`, which the session keeps); then each call reduces the table to the figures for one scope, one calendar and one moment (`stats_reduce`). The core reduces to per-day maps, fine-grained histograms and fixed windows; picking ranges, coarsening bins and cumulative lines are the front end's.
 //!
-//! **Kinds of review.** A Shuhari review is classified by the history rule (`history::HistoryCard::shuhari_steps`), never by why it was picked: `Learn` in its run's first day; `Relearn` after a lapse in Shuhari until it is recalled again, the recall included (the lapsing review itself is a review, and a failed one); otherwise `Early` if its card was picked as not yet due (`study::study_reason_early`; a record that states no reason is not early), else `Young` or `Mature` by the time since the review before it in its run, under or at least `STATS_MATURE_MS`, so that a reset starts the card young again. An Anki row keeps Anki's own labels, as Anki's graphs show them: its revlog type, Review rows young or mature by `lastIvl` (negative, in seconds, is young), every Filtered row (Anki's "filtered" bucket, cramming or not) `Early`; Manual and Rescheduled rows, and rows without a grade, are no reviews. Rows dropped as conflicts are left out, and so are rows that vanished from Anki, as in the model's inputs (`card_history`).
+//! **Kinds of review.** A Shuhari review is classified by the history rule (`history::HistoryCard::steps`), never by why it was picked: `Learn` in its run's first day; `Relearn` after a lapse in Shuhari until it is recalled again, the recall included (the lapsing review itself is a review, and a failed one); otherwise `Early` if its card was picked as not yet due (`study::study_reason_early`; a record that states no reason is not early), else `Young` or `Mature` by the time since the review before it in its run, under or at least `STATS_MATURE_MS`, so that a reset starts the card young again. An Anki row keeps Anki's own labels, as Anki's graphs show them: its revlog type, Review rows young or mature by `lastIvl` (negative, in seconds, is young), every Filtered row (Anki's "filtered" bucket, cramming or not) `Early`; Manual and Rescheduled rows, and rows without a grade, are no reviews. Rows dropped as conflicts are left out, and so are rows that vanished from Anki, as in the model's inputs (`card_history`).
 //!
 //! **Study time** is a Shuhari showing's (`study::StudyShowing`: question shown to its end, less focus lapses, capped) and an Anki row's `time`. A showing that is no review (an abandonment reported shown, or a review the history leaves out) counts in time only, under the kind its card's phase gave it then: that of the card's next review taken in, or of where its history now stands. Showings and reviews a script drove are left out of every figure (they still take their place in their card's history, as everywhere). Showings come from each card's inputs (`card_history::CardInputs::showings`), so the few of a card id that is not an Anki card's, from another writer, are left out. A review is placed at its end, by the core's clock, as its study is (`study::StudyShowing::review_end_ms`); an Anki row at its id.
 //!
@@ -22,7 +22,7 @@ use crate::card_history::CollectionInputs;
 use crate::deck_handover::ConflictKind;
 use crate::history::{
     ANKI_KIND_FILTERED, ANKI_KIND_LEARNING, ANKI_KIND_RELEARNING, ANKI_KIND_REVIEW, Grade,
-    HistoryCard, HistoryInForce, HistoryPhase, HistoryShuhariStep, shuhari_in_force,
+    HistoryCard, HistoryInForce, HistoryPhase, HistoryStep, shuhari_in_force,
 };
 use crate::model::{MODEL_DAY_MS, Model, ModelCrossing, ModelState};
 use crate::study::study_window;
@@ -559,7 +559,8 @@ impl StatsButton {
 
 /// What one card's history says of its Shuhari showings.
 struct ShuhariCard {
-    steps: Vec<HistoryShuhariStep>,
+    /// The steps of its Shuhari reviews (`HistoryCard::steps`), each with its place, in fold order.
+    steps: Vec<(i64, HistoryStep)>,
     /// Where the card stands now, as a step would have it.
     now: (HistoryPhase, Option<i64>),
 }
@@ -567,7 +568,11 @@ struct ShuhariCard {
 impl ShuhariCard {
     fn of(history: &HistoryCard) -> ShuhariCard {
         ShuhariCard {
-            steps: history.shuhari_steps().to_vec(),
+            steps: history
+                .steps()
+                .iter()
+                .filter_map(|step| Some((step.place?, *step)))
+                .collect(),
             now: (
                 history.phase_now(),
                 history.current().map(|run| run.last_review_ms()),
@@ -577,10 +582,10 @@ impl ShuhariCard {
 
     /// The phase of a showing at the place `place` in the fold that the history did not take in: that of the card's next review taken in, or of where it stands now.
     fn phase_at(&self, place: i64) -> (HistoryPhase, Option<i64>) {
-        let next = self.steps.partition_point(|step| step.place < place);
+        let next = self.steps.partition_point(|(at, _)| *at < place);
         self.steps
             .get(next)
-            .map_or(self.now, |step| (step.phase, step.previous_ms))
+            .map_or(self.now, |(_, step)| (step.phase, step.previous_ms))
     }
 }
 
@@ -630,7 +635,7 @@ pub(crate) fn stats_cards(
 /// A review the history took in, as an answer of `kind`.
 fn shuhari_answer(
     kind: StatsKind,
-    step: &HistoryShuhariStep,
+    step: &HistoryStep,
     time_ms: i64,
     in_force: HistoryInForce,
     predicted_recall: Option<f32>,
@@ -713,11 +718,14 @@ impl StatsTable {
             }
             let card = history.as_ref().map(ShuhariCard::of);
             // The reviews the history took in, by place: the step, the review's time in the history and its grade in force.
-            let taken: HashMap<i64, (&HistoryShuhariStep, i64, HistoryInForce)> =
+            let taken: HashMap<i64, (&HistoryStep, i64, HistoryInForce)> =
                 match (&history, &card, in_force) {
                     (Some(_), Some(card), Some(in_force)) => {
-                        let steps: HashMap<i64, &HistoryShuhariStep> =
-                            card.steps.iter().map(|step| (step.place, step)).collect();
+                        let steps: HashMap<i64, &HistoryStep> = card
+                            .steps
+                            .iter()
+                            .map(|(place, step)| (*place, step))
+                            .collect();
                         inputs
                             .reviews
                             .iter()

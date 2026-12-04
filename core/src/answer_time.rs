@@ -1,6 +1,6 @@
 //! How long the owner takes to answer a card, by outcome, from his own log: the expected minutes of a review that the usefulness indicator counts work in (`indicator`).
 //!
-//! **Observations.** Answers in the review phase only, as the indicator counts the minutes of due cards: a first showing and a first day's steps take a different time. Every graded row of Anki's current revlog of kind Review (`history::ANKI_KIND_REVIEW`; Learning, Relearning, Filtered (cram) and Manual rows are left out), rows of cards no longer in the collection included, its `time` column capped at `ANSWER_TIME_CAP_MS` (Anki caps it there by default, and Shuhari's own study time is capped there too); a row with a negative time is left out and counted. And every Shuhari review a person made (not `scripted`) of a card past its first day (`history::HistoryCard::shuhari_steps`, so a card whose history cannot be built contributes none), timed as study time times it (`study::StudyShowing::of_review`: from the question shown to the answer, by the core's receipt times, less the time the window was unfocused, capped likewise). A review the history leaves out for an unusable grade is left out here too.
+//! **Observations.** Answers in the review phase only, as the indicator counts the minutes of due cards: a first showing and a first day's steps take a different time. Every graded row of Anki's current revlog of kind Review (`history::ANKI_KIND_REVIEW`; Learning, Relearning, Filtered (cram) and Manual rows are left out), rows of cards no longer in the collection included, its `time` column capped at `ANSWER_TIME_CAP_MS` (Anki caps it there by default, and Shuhari's own study time is capped there too); a row with a negative time is left out and counted. And every Shuhari review a person made (not `scripted`) of a card past its first day (`history::HistoryCard::steps`, so a card whose history cannot be built contributes none), timed as study time times it (`study::StudyShowing::of_review`: from the question shown to the answer, by the core's receipt times, less the time the window was unfocused, capped likewise). A review the history leaves out for an unusable grade is left out here too.
 //!
 //! **Outcome.** Anki's Again is not recalled, its other grades recalled. A Shuhari review is not recalled when the model counts it so (`history::HistoryInForce::model_grade`: Again, a stuck press or a guess), after its corrections, the latest in the log winning for each of the grade and the mark; a correction with an unusable grade is left out, as the history leaves it out.
 //!
@@ -122,10 +122,10 @@ impl AnswerTimes {
         let past: BTreeSet<String> = match inputs.history(card_id) {
             Ok(history) => {
                 let places: BTreeSet<i64> = history
-                    .shuhari_steps()
+                    .steps()
                     .iter()
                     .filter(|step| step.phase != HistoryPhase::FirstDay)
-                    .map(|step| step.place)
+                    .filter_map(|step| step.place)
                     .collect();
                 inputs
                     .reviews
