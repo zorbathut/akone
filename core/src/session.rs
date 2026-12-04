@@ -99,6 +99,9 @@ use crate::scheduler::{
     SchedulerTier, scheduler_confirm_draw,
 };
 use crate::settings::{EventUnusable, Settings, SettingsChange};
+use crate::stats::{
+    Stats, StatsCalendar, StatsLive, StatsScope, StatsTable, stats_cards, stats_reduce,
+};
 use crate::store::{
     AnkiImportPrepared, AnkiImportReplace, AnkiImported, DeckImportDone, DeckImported,
     EventsMerged, Store,
@@ -1944,12 +1947,16 @@ pub struct Session {
     fault_refresh: bool,
     /// The text index of the import in force for browsing, built on first use and again when another import comes into force.
     browse: Option<CardBrowseIndex>,
-    /// Every card's browsing state, for the import and the log it was worked out from.
+    /// Every card's browsing state, for the import and the log it was worked out from: Browse's and the statistics'.
     card_states: Option<CardStates>,
     /// How many times `browse` has been built.
     browse_index_builds: u64,
     /// The import whose text index a job is building off the lock (`browse_job`), if one is.
     browse_claim: Option<String>,
+    /// Every review classified for statistics, with every card's state and memory, for the import and the log it was worked out from.
+    stats_table: Option<StatsTable>,
+    /// How many times `stats_table` has been built.
+    stats_table_builds: u64,
 }
 
 /// What `Session::browse_job` asks of its caller.
@@ -1963,7 +1970,7 @@ pub enum SessionBrowseJob {
     Build(Box<CardBrowseJob>),
 }
 
-/// Every card of the import in force with its state for browsing (`card_browse::CardBrowseStatus`), by card id, as worked out for one import and one state of the log (its highest `seq`, `store::Store::log_seq`), from the index's cards.
+/// Every card of the import in force with its state for browsing (`card_browse::CardBrowseStatus`), by card id, as worked out for one import and one state of the log (its highest `seq`, `store::Store::log_seq`), from the index's cards: Browse and the statistics both read it.
 struct CardStates {
     import_event_id: String,
     log_seq: i64,
@@ -2106,6 +2113,8 @@ impl Session {
             card_states: None,
             browse_index_builds: 0,
             browse_claim: None,
+            stats_table: None,
+            stats_table_builds: 0,
         }
     }
 
@@ -2925,6 +2934,70 @@ impl Session {
             live,
         )?);
         Ok(())
+    }
+
+    /// The statistics of `scope` as of now, local days and hours by `calendar` (`stats`'s rules). With no import there is nothing to count, and no deck. Writes nothing, in any phase.
+    pub fn stats(
+        &mut self,
+        scope: StatsScope,
+        calendar: &dyn StatsCalendar,
+    ) -> Result<Stats, Error> {
+        let now_ms = self.store.now().time_ms;
+        let Some(import) = self.store.index()?.import_latest()? else {
+            return stats_reduce(&StatsTable::empty(), scope, calendar, now_ms, None);
+        };
+        let has_model = self.browse_live()?;
+        let log_seq = self.store.log_seq()?;
+        if !self.stats_table.as_ref().is_some_and(|table| {
+            table.import_event_id == import.event_id && table.log_seq == log_seq
+        }) {
+            self.stats_table = None;
+            let collected = collection_inputs(&mut self.store)?;
+            self.card_states_ensure(&import.event_id, log_seq, Some(&collected))?;
+            let states = self.card_states.as_ref().ok_or_else(|| {
+                Error::Internal("the cards' states were not worked out".to_string())
+            })?;
+            let live = if has_model { self.live.as_ref() } else { None };
+            let cards = stats_cards(
+                &collected.cards,
+                &states.statuses,
+                live.map(|live| &live.model.model),
+                |card_id| {
+                    let memory = live?.cards.get(&card_id)?.memory.as_ref().ok()?.as_ref()?;
+                    Some(StatsLive {
+                        state: memory.cached.state,
+                        last_review_ms: memory.last_review_ms,
+                        crossing: memory.cached.crossing,
+                        returning: memory.learning.is_some() || memory.failure_place.is_some(),
+                    })
+                },
+            )?;
+            let decks = self.store.index()?.decks()?;
+            self.stats_table = Some(StatsTable::build(
+                import.event_id,
+                log_seq,
+                &collected,
+                cards,
+                decks,
+            ));
+            self.stats_table_builds += 1;
+        }
+        let table = self
+            .stats_table
+            .as_ref()
+            .ok_or_else(|| Error::Internal("the statistics were not worked out".to_string()))?;
+        let model = if has_model {
+            self.live.as_ref().map(|live| &live.model.model)
+        } else {
+            None
+        };
+        stats_reduce(table, scope, calendar, now_ms, model)
+    }
+
+    /// How many times the statistics' table has been worked out in this session.
+    #[doc(hidden)]
+    pub fn stats_table_builds(&self) -> u64 {
+        self.stats_table_builds
     }
 
     /// Builds the live state if it is not built and there is a model in use; whether it is there.

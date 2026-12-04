@@ -138,6 +138,14 @@ impl AnkiDeck {
     pub fn name_human(&self) -> String {
         self.name.replace('\u{1f}', "::")
     }
+
+    /// Whether `other` is this deck or a deck under it, by their names: `A` holds `A` and `A::B`, never `AB`.
+    pub fn holds(&self, other: &AnkiDeck) -> bool {
+        other
+            .name
+            .strip_prefix(&self.name)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('\u{1f}'))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

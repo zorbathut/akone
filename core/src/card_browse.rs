@@ -4,7 +4,7 @@
 //!
 //! **Search.** The query is folded and split on whitespace; a card matches when every word occurs in its text. An empty query matches every card. The first `limit` matches are listed, with the count of all of them.
 //!
-//! **A card's state** (`CardBrowseState`) is worked out from the index's cards, the log and the live state, once per import and log, apart from the text index (`Session` keeps it until either changes); see `CardBrowseState` for the rules.
+//! **A card's state** (`CardBrowseState`) is worked out from the index's cards, the log and the live state, once per import and log, apart from the text index (`Session` keeps it until either changes, and statistics read it too); see `CardBrowseState` for the rules.
 
 use std::collections::HashMap;
 

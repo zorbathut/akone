@@ -50,6 +50,9 @@ impl Card {
             place: self.place,
             end_ms: time_ms,
             active_ms,
+            review: true,
+            early: false,
+            predicted_recall: None,
         });
         self
     }
@@ -60,6 +63,9 @@ impl Card {
             place: self.place,
             end_ms,
             active_ms: Some(active_ms),
+            review: false,
+            early: false,
+            predicted_recall: None,
         });
         self
     }

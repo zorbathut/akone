@@ -28,6 +28,7 @@ pub mod model_source;
 pub mod scheduler;
 pub mod session;
 pub mod settings;
+pub mod stats;
 pub mod store;
 pub mod store_event;
 pub mod store_file;

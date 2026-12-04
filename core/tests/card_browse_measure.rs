@@ -1,4 +1,4 @@
-//! What browsing costs on a collection of 20,000 cards over 20 decks, every deck handed over and half the cards with two Anki reviews: building the text index, the first search after an import (the text index, every card's state and the live state), the same split as the app does it (the text index read under the lock, built off it, kept and searched under it), searches once those are kept, the states worked out again after a review, a card's detail, and one scheduler survey for comparison. A measurement, not a check: `cargo test --release -p shuhari-core --test card_browse_measure -- --ignored --nocapture`.
+//! What browsing and statistics cost on a collection of 20,000 cards over 20 decks, every deck handed over and half the cards with two Anki reviews: building the text index, the first search after an import (the text index, every card's state and the live state), the same split as the app does it (the text index read under the lock, built off it, kept and searched under it), searches once those are kept, the states worked out again after a review, a card's detail, and one scheduler survey for comparison; the statistics of the collection with the live state built and nothing else (the table of reviews, every card's state and stability), again with the table kept, of one deck, and after a review. A measurement, not a check: `cargo test --release -p shuhari-core --test card_browse_measure -- --ignored --nocapture`.
 
 mod support;
 
@@ -11,6 +11,7 @@ use shuhari_core::history::Grade;
 use shuhari_core::indicator::IndicatorMinimum;
 use shuhari_core::scheduler::SchedulerAsk;
 use shuhari_core::session::SessionNext;
+use shuhari_core::stats::{StatsCalendarFixed, StatsScope};
 use shuhari_core::store::AnkiImportReplace;
 use support::{AnkiFixture, DAY_MS, SessionScene, card_turkish, note_basic, revlog_kind};
 
@@ -135,6 +136,45 @@ fn card_browse_measure() {
     session.browse_card(1_760_000_000_000).unwrap();
     let detail_ms = ms(start);
     assert_eq!(session.browse_index_builds(), 2);
+    let calendar = StatsCalendarFixed {
+        offset_ms: 3 * 3_600_000,
+    };
+    // Statistics from a session with the live state built, as the app's would be.
+    drop(session);
+    let mut session = scene.session_bare();
+    session
+        .peek(SchedulerAsk::Next, IndicatorMinimum::Zero)
+        .unwrap();
+    let start = Instant::now();
+    let stats = session.stats(StatsScope::Collection, &calendar).unwrap();
+    let stats_cold_ms = ms(start);
+    assert_eq!(stats.card_counts.total() as i64, CARDS + 6);
+    let start = Instant::now();
+    session.stats(StatsScope::Collection, &calendar).unwrap();
+    let stats_warm_ms = ms(start);
+    let start = Instant::now();
+    session
+        .stats(
+            StatsScope::Deck {
+                deck_id: DECK_FIRST + 7,
+            },
+            &calendar,
+        )
+        .unwrap();
+    let stats_deck_ms = ms(start);
+    let SessionNext::Presented(_) = session.review_next().unwrap() else {
+        panic!("a card is up")
+    };
+    session.review_shown(1).unwrap();
+    session
+        .review_reveal(EventRevealButton::Show, 2, vec![])
+        .unwrap();
+    session
+        .review_grade(Grade::Good, false, 3, 4, vec![])
+        .unwrap();
+    let start = Instant::now();
+    session.stats(StatsScope::Collection, &calendar).unwrap();
+    let stats_after_review_ms = ms(start);
     println!("cards: {}", CARDS + 6);
     println!("text index build alone: {build_ms:.1} ms");
     println!("first search after the import (text index, states, live state): {first_ms:.1} ms");
@@ -148,4 +188,8 @@ fn card_browse_measure() {
     println!("no match ({none_total} found): {none_ms:.2} ms");
     println!("first search after a review (states again): {after_review_ms:.1} ms");
     println!("a card's detail: {detail_ms:.1} ms");
+    println!("statistics of the collection, the live state built: {stats_cold_ms:.1} ms");
+    println!("statistics again, the table kept: {stats_warm_ms:.1} ms");
+    println!("statistics of one deck, the table kept: {stats_deck_ms:.1} ms");
+    println!("statistics after a review (the table again): {stats_after_review_ms:.1} ms");
 }

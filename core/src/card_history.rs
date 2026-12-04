@@ -21,7 +21,7 @@ use crate::history::{
     HistoryInstance, HistoryResponse, HistoryShuhariReview, shuhari_in_force,
 };
 use crate::store::Store;
-use crate::study::StudyShowing;
+use crate::study::{StudyShowing, study_record_early};
 
 /// Everything one card's history is built from, and the study time of its showings.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -36,13 +36,19 @@ pub struct CardInputs {
 }
 
 /// One Shuhari showing of a card and its study time (`study::StudyShowing`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CardStudy {
     pub place: i64,
     /// When it ended, by the core's clock.
     pub end_ms: i64,
     /// None for a showing a script drove, which is nobody's study.
     pub active_ms: Option<i64>,
+    /// A review, rather than an abandonment.
+    pub review: bool,
+    /// Its card was picked as not yet due (`study::study_reason_early`).
+    pub early: bool,
+    /// The recall the pick's record predicted for the card; None for a new card and for a record that states none.
+    pub predicted_recall: Option<f32>,
 }
 
 /// An event left out of the histories, and why.
@@ -135,6 +141,9 @@ impl CardInputs {
             place: entry.place,
             end_ms: StudyShowing::review_end_ms(entry),
             active_ms: StudyShowing::of_review(entry).map(|showing| showing.active_ms),
+            review: true,
+            early: study_record_early(&entry.payload.scheduler),
+            predicted_recall: entry.payload.scheduler.predicted_recall,
         });
         let (received_ms, response) = review_interpret(&entry.payload)?;
         let time_ms = self
@@ -195,6 +204,9 @@ impl CardInputs {
             place: entry.place,
             end_ms: entry.payload.abandoned_received_ms,
             active_ms: StudyShowing::of_abandoned(entry).map(|showing| showing.active_ms),
+            review: false,
+            early: study_record_early(&entry.payload.scheduler),
+            predicted_recall: entry.payload.scheduler.predicted_recall,
         });
     }
 }
