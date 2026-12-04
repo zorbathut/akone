@@ -9,6 +9,8 @@ publish = false
 [features]
 # Exposes the shared test support (`tests/support`: the synthetic Anki collection builder, fake clock and random source) as `shuhari_core::test_support`, for other crates' tests.
 test-support = []
+# The device's own calendar for statistics (`stats::StatsCalendarLocal`), by its time zone and daylight-saving rules: chrono's clock, which reads the zone (on Android, from the system's tzdata). Off by default, so the core reads no time zone unless a front end asks for it.
+local-calendar = ["chrono/clock"]
 
 [dependencies]
 chrono = { version = "0.4.45", default-features = false, features = ["alloc"] }
@@ -40,3 +42,8 @@ zip = { version = "9.6.0", default-features = false }
 # The store's lock is taken with flock(2) on Unix (`store::file_try_lock`).
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.191"
+
+# The device's calendar is built only with `local-calendar` (which the workspace's front ends turn on, so `cargo test --workspace` runs this).
+[[test]]
+name = "stats_calendar_local"
+required-features = ["local-calendar"]

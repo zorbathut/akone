@@ -6,7 +6,7 @@
 //!
 //! **Study time** is a Shuhari showing's (`study::StudyShowing`: question shown to its end, less focus lapses, capped) and an Anki row's `time`. A showing that is no review (an abandonment reported shown, or a review the history leaves out) counts in time only, under the kind its card's phase gave it then: that of the card's next review taken in, or of where its history now stands. Showings and reviews a script drove are left out of every figure (they still take their place in their card's history, as everywhere). Showings come from each card's inputs (`card_history::CardInputs::showings`), so the few of a card id that is not an Anki card's, from another writer, are left out. A review is placed at its end, by the core's clock, as its study is (`study::StudyShowing::review_end_ms`); an Anki row at its id.
 //!
-//! **Days** are local days from midnight, by the `StatsCalendar` the caller passes; nothing here reads a time zone. The windows are spans of whole days, so a change of offset never moves a boundary. Today has both the local day and the rolling 24 hours Home and the intake count (`study::study_window`, as `study::StudyLog::milliseconds` under `StudyCounted::All`: Shuhari's showings only, reviews counted whether or not their card's history could be built).
+//! **Days** are local days from midnight, by the `StatsCalendar` the caller passes; nothing here reads a time zone but `StatsCalendarLocal`, which only the `local-calendar` feature builds. The windows are spans of whole days, so a change of offset never moves a boundary. Today has both the local day and the rolling 24 hours Home and the intake count (`study::study_window`, as `study::StudyLog::milliseconds` under `StudyCounted::All`: Shuhari's showings only, reviews counted whether or not their card's history could be built).
 //!
 //! **Answers.** The grade in force after corrections (`history::shuhari_in_force`), a stuck press as its own button and a guess counted on the button pressed. A review passed when the model counts it recalled (`history::HistoryInForce::model_grade`: a guess or a stuck press is a failure); an Anki row when its button was above Again. True retention counts Anki rows by Anki's rule (Review rows or `lastIvl` of a day or more, no cramming) and Shuhari reviews that are `Young` or `Mature`.
 //!
@@ -79,6 +79,43 @@ impl StatsCalendar for StatsCalendarFixed {
             .saturating_add(self.offset_ms)
             .rem_euclid(MODEL_DAY_MS)
             / HOUR_MS) as u8
+    }
+}
+
+/// Local days and hours by this device's time zone and its daylight-saving rules, as `chrono::Local` has them (the `local-calendar` feature).
+#[cfg(feature = "local-calendar")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StatsCalendarLocal;
+
+#[cfg(feature = "local-calendar")]
+impl StatsCalendarLocal {
+    fn local(time_ms: i64) -> Option<chrono::DateTime<chrono::Local>> {
+        chrono::DateTime::from_timestamp_millis(time_ms)
+            .map(|time| time.with_timezone(&chrono::Local))
+    }
+}
+
+#[cfg(feature = "local-calendar")]
+impl StatsCalendar for StatsCalendarLocal {
+    fn day(&self, time_ms: i64) -> i32 {
+        match StatsCalendarLocal::local(time_ms) {
+            Some(time) => {
+                let days = time
+                    .date_naive()
+                    .signed_duration_since(chrono::NaiveDate::default())
+                    .num_days();
+                i32::try_from(days).unwrap_or(if days < 0 { i32::MIN } else { i32::MAX })
+            }
+            // Beyond chrono's range of some 262,000 years: before or after every day.
+            None if time_ms < 0 => i32::MIN,
+            None => i32::MAX,
+        }
+    }
+
+    fn hour(&self, time_ms: i64) -> u8 {
+        use chrono::Timelike as _;
+        // Beyond chrono's range, as `day` places it: no hour of any day, so midnight's.
+        StatsCalendarLocal::local(time_ms).map_or(0, |time| time.hour() as u8)
     }
 }
 
