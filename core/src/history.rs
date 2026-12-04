@@ -329,6 +329,44 @@ impl HistoryLearning {
     }
 }
 
+/// Where a card stood in its history just before one of its Shuhari reviews.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HistoryPhase {
+    /// In its run's first day (`HistoryCard::learning`): the review that opens a run, the steps after it and the review that ends the day.
+    FirstDay,
+    /// Lapsed in Shuhari and not recalled since (`HistoryCard::failure_since_lapse`): the lapse return, or a failure after it, up to and including the first recall.
+    LapseReturn,
+    /// Past its first day otherwise: a review proper.
+    Review,
+}
+
+impl HistoryPhase {
+    /// Where a card stands with a run `open` or not, where that run stands in its first day, and its failure since a lapse: the one rule, for each review and for now.
+    fn of(
+        open: bool,
+        learning: Option<HistoryLearning>,
+        failure_since_lapse: Option<HistoryFailure>,
+    ) -> HistoryPhase {
+        if !open || learning.is_some() {
+            HistoryPhase::FirstDay
+        } else if failure_since_lapse.is_some() {
+            HistoryPhase::LapseReturn
+        } else {
+            HistoryPhase::Review
+        }
+    }
+}
+
+/// One Shuhari review the history took in, with where the card stood just before it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HistoryShuhariStep {
+    /// The review's place in the fold.
+    pub place: i64,
+    pub phase: HistoryPhase,
+    /// When the review before it in its run was made, as the history has it; None for a review that opens a run.
+    pub previous_ms: Option<i64>,
+}
+
 /// Every learning run of one card, oldest first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HistoryCard {
@@ -338,14 +376,14 @@ pub struct HistoryCard {
     lapses: usize,
     failure_since_lapse: Option<HistoryFailure>,
     learning: Option<HistoryLearning>,
-    /// The places in the fold of the Shuhari reviews made with a run open and its first day over, in fold order.
-    shuhari_past_first_day: Vec<i64>,
+    /// Every Shuhari review taken in, in fold order.
+    shuhari_steps: Vec<HistoryShuhariStep>,
 }
 
 impl HistoryCard {
-    /// The places in the fold of the Shuhari reviews made of the card past its first day: with a run open whose first day was over before the review. Never a first exposure, nor a review of a first day, the one that ends it included.
-    pub fn shuhari_past_first_day(&self) -> &[i64] {
-        &self.shuhari_past_first_day
+    /// Every Shuhari review the history took in, in fold order, with where the card stood just before it. A review made of the card past its first day (any phase but `HistoryPhase::FirstDay`) had a run open whose first day was over before it: never a first exposure, nor a review of a first day, the one that ends it included.
+    pub fn shuhari_steps(&self) -> &[HistoryShuhariStep] {
+        &self.shuhari_steps
     }
 
     pub fn instances(&self) -> &[HistoryInstance] {
@@ -435,7 +473,7 @@ impl HistoryCard {
         let mut learning: Option<HistoryLearning> = None;
         // Whether an Anki Learning row here would continue the run rather than start one.
         let mut learning_continues = false;
-        let mut shuhari_past_first_day = Vec::new();
+        let mut shuhari_steps = Vec::new();
         for entry in entries {
             match entry {
                 Entry::Anki(row) => {
@@ -490,9 +528,19 @@ impl HistoryCard {
                     place,
                     grade,
                 } => {
-                    if open && learning.is_none() {
-                        shuhari_past_first_day.push(place);
-                    }
+                    shuhari_steps.push(HistoryShuhariStep {
+                        place,
+                        phase: HistoryPhase::of(open, learning, failure_since_lapse),
+                        previous_ms: open
+                            .then(|| {
+                                instances
+                                    .last()?
+                                    .reviews
+                                    .last()
+                                    .map(|review| review.time_ms)
+                            })
+                            .flatten(),
+                    });
                     if open {
                         let run = &instance_last(&mut instances).reviews;
                         let recalled = run.iter().any(|review| review.grade != Grade::Again);
@@ -538,8 +586,13 @@ impl HistoryCard {
             lapses,
             failure_since_lapse,
             learning: if open { learning } else { None },
-            shuhari_past_first_day,
+            shuhari_steps,
         })
+    }
+
+    /// Where the card stands now: the phase a review made now would be in (`shuhari_steps`), with no run open that of a first showing.
+    pub fn phase_now(&self) -> HistoryPhase {
+        HistoryPhase::of(self.open, self.learning, self.failure_since_lapse)
     }
 
     /// The history the card's next review is predicted from: its latest instance, unless a reset has closed it.

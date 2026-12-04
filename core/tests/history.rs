@@ -3,8 +3,8 @@
 use shuhari_core::history::{
     ANKI_KIND_FILTERED, ANKI_KIND_LEARNING, ANKI_KIND_MANUAL, ANKI_KIND_RELEARNING,
     ANKI_KIND_RESCHEDULED, ANKI_KIND_REVIEW, Grade, HISTORY_LAPSE_GAP_MIN_MS, HistoryAnkiRow,
-    HistoryCard, HistoryCorrection, HistoryError, HistoryLearning, HistoryResponse, HistoryReview,
-    HistoryShuhariReview,
+    HistoryCard, HistoryCorrection, HistoryError, HistoryLearning, HistoryPhase, HistoryResponse,
+    HistoryReview, HistoryShuhariReview,
 };
 
 const MINUTE_MS: i64 = 60_000;
@@ -1593,4 +1593,69 @@ fn first_day_windows_agree_with_replaying_every_prefix() {
             }
         }
     }
+}
+
+fn steps_review(place: i64, time_ms: i64, grade: Grade) -> HistoryShuhariReview {
+    HistoryShuhariReview {
+        review_id: format!("r{place}"),
+        place,
+        time_ms,
+        response: HistoryResponse::Graded(grade),
+        guessed: false,
+    }
+}
+
+/// Each Shuhari review's phase and the review before it in its run, as the history has them: the first day's steps, the follow-up that ends it, a review proper, a lapse, a failure after it and the recall that ends its return, a review proper again; and after an Anki reset, a run opened afresh.
+#[test]
+fn the_history_gives_each_shuhari_review_its_phase_and_the_review_before_it_in_its_run() {
+    let t0 = 1_800_000_000_000;
+    let reviews = [
+        steps_review(1, t0, Grade::Good),
+        steps_review(2, t0 + 10 * MINUTE_MS, Grade::Good),
+        steps_review(3, t0 + DAY_MS, Grade::Good),
+        steps_review(4, t0 + 30 * DAY_MS, Grade::Good),
+        steps_review(5, t0 + 40 * DAY_MS, Grade::Again),
+        steps_review(6, t0 + 40 * DAY_MS + 10 * MINUTE_MS, Grade::Again),
+        steps_review(7, t0 + 41 * DAY_MS, Grade::Good),
+        steps_review(8, t0 + 45 * DAY_MS, Grade::Good),
+    ];
+    let history = HistoryCard::from_reviews(&[], &reviews, &[]).unwrap();
+    let steps: Vec<(i64, HistoryPhase, Option<i64>)> = history
+        .shuhari_steps()
+        .iter()
+        .map(|step| (step.place, step.phase, step.previous_ms))
+        .collect();
+    assert_eq!(
+        steps,
+        vec![
+            (1, HistoryPhase::FirstDay, None),
+            (2, HistoryPhase::FirstDay, Some(t0)),
+            (3, HistoryPhase::FirstDay, Some(t0 + 10 * MINUTE_MS)),
+            (4, HistoryPhase::Review, Some(t0 + DAY_MS)),
+            (5, HistoryPhase::Review, Some(t0 + 30 * DAY_MS)),
+            (6, HistoryPhase::LapseReturn, Some(t0 + 40 * DAY_MS)),
+            (
+                7,
+                HistoryPhase::LapseReturn,
+                Some(t0 + 40 * DAY_MS + 10 * MINUTE_MS)
+            ),
+            (8, HistoryPhase::Review, Some(t0 + 41 * DAY_MS)),
+        ]
+    );
+    let anki = [
+        row(t0 - 100 * DAY_MS, 0, 3, 2500),
+        row(t0 - 90 * DAY_MS, 1, 3, 2500),
+        // "Forget": a reset.
+        row(t0 - 80 * DAY_MS, 4, 0, 0),
+    ];
+    let reset = HistoryCard::from_reviews(&anki, &reviews[..1], &[]).unwrap();
+    assert_eq!(reset.shuhari_steps()[0].phase, HistoryPhase::FirstDay);
+    assert_eq!(reset.shuhari_steps()[0].previous_ms, None);
+    // Without the reset, the same review continues the Anki run, 90 days after its last review.
+    let continued = HistoryCard::from_reviews(&anki[..2], &reviews[..1], &[]).unwrap();
+    assert_eq!(continued.shuhari_steps()[0].phase, HistoryPhase::Review);
+    assert_eq!(
+        continued.shuhari_steps()[0].previous_ms,
+        Some(t0 - 90 * DAY_MS)
+    );
 }
