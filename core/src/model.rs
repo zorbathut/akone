@@ -557,6 +557,45 @@ impl Model {
         Ok(ModelState { inner })
     }
 
+    /// The memory state after each review of a run, in one walk: element `k` is `state` of the run's first `k + 1` reviews, bit for bit, or its error when that state is not finite (the library's walk carries on from it as its prefix walk would).
+    pub fn states(&self, run: HistoryRun<'_>) -> Vec<Result<ModelState, ModelError>> {
+        let reviews = model_reviews(run);
+        let count = reviews.len();
+        match self
+            .fsrs
+            .historical_memory_states(FSRSItem { reviews }, None)
+        {
+            Ok(states) if states.len() == count => states
+                .into_iter()
+                .map(|inner| {
+                    // The check `state` gets from the library's `memory_state`, which this walk does not make.
+                    if inner.stability.is_finite()
+                        && inner.difficulty.is_finite()
+                        && inner.stability_fast.is_finite()
+                    {
+                        Ok(ModelState { inner })
+                    } else {
+                        Err(ModelError::StateInvalid {
+                            detail: format!("{inner:?} is not finite"),
+                        })
+                    }
+                })
+                .collect(),
+            Ok(states) => vec![
+                Err(ModelError::LibraryUnreadable {
+                    detail: format!("{} states for {count} reviews", states.len()),
+                });
+                count
+            ],
+            Err(error) => vec![
+                Err(ModelError::StateInvalid {
+                    detail: format!("{error:?}"),
+                });
+                count
+            ],
+        }
+    }
+
     /// The memory state after one more review graded `grade`, `elapsed_ms` after the review that left `state`: the state of the run extended by that review, bit for bit (the library's one step, which its walk over a run takes for every review after the first), without walking the run again.
     pub fn state_after(
         &self,

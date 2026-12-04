@@ -192,6 +192,112 @@ fn one_more_review_from_a_state_is_the_run_extended_bit_for_bit() {
     }
 }
 
+/// Every state of a run in one walk is each prefix's state, bit for bit: Again, Hard and Easy, reviews the same day, and a guess (Again to the model), under the defaults and a fit.
+#[test]
+fn every_state_of_a_run_is_each_prefix_s_state_bit_for_bit() {
+    let reviews: Vec<HistoryShuhariReview> = [
+        (0, Grade::Again, false),
+        (MINUTE_MS, Grade::Good, false),
+        (11 * MINUTE_MS, Grade::Good, false),
+        (DAY_MS + 7 * HOUR_MS, Grade::Hard, false),
+        (DAY_MS + 7 * HOUR_MS + 30 * SECOND_MS, Grade::Easy, false),
+        (9 * DAY_MS, Grade::Good, true),
+        (9 * DAY_MS + 10 * MINUTE_MS, Grade::Good, false),
+        (40 * DAY_MS + 17, Grade::Easy, false),
+        (200 * DAY_MS, Grade::Again, false),
+    ]
+    .iter()
+    .enumerate()
+    .map(|(index, &(time_ms, grade, guessed))| HistoryShuhariReview {
+        review_id: format!("r{index}"),
+        place: index as i64,
+        time_ms,
+        response: HistoryResponse::Graded(grade),
+        guessed,
+    })
+    .collect();
+    let card = HistoryCard::from_reviews(&[], &reviews, &[]).unwrap();
+    let run = &card.instances()[0];
+    assert_eq!(run.reviews().len(), reviews.len());
+    let bits = |state: &ModelState| {
+        [
+            state.stability().to_bits(),
+            state.difficulty().to_bits(),
+            state.stability_fast().to_bits(),
+        ]
+    };
+    for model in [default_model(), Model::new(&frozen_c4()).unwrap()] {
+        let states = model.states(run.run());
+        assert_eq!(states.len(), reviews.len());
+        for (index, state) in states.iter().enumerate() {
+            let prefix = model.state(run.prefix(index + 1).unwrap()).unwrap();
+            assert_eq!(
+                bits(state.as_ref().unwrap()),
+                bits(&prefix),
+                "after review {index}"
+            );
+        }
+    }
+}
+
+/// The same on runs the rule builds from Anki's rows (Learning rows with Hard and Easy, then Review rows), and on runs with gaps at the ends of the time range: each prefix's state, or its error in its place. No input found makes a state that is not finite (the library clamps each state before its step), so the error case is held by the comparison only.
+#[test]
+fn every_state_of_an_anki_run_and_of_extreme_gaps_is_each_prefix_s_state() {
+    let row = |time_ms: i64, kind: i64, ease: i64| HistoryAnkiRow {
+        time_ms,
+        kind,
+        ease,
+        factor: 2500,
+        ivl: if kind == ANKI_KIND_LEARNING { -600 } else { 3 },
+        taken_ms: 0,
+    };
+    let anki = HistoryCard::from_reviews(
+        &[
+            row(0, ANKI_KIND_LEARNING, 2),
+            row(MINUTE_MS, ANKI_KIND_LEARNING, 1),
+            row(11 * MINUTE_MS, ANKI_KIND_LEARNING, 4),
+            row(3 * DAY_MS, ANKI_KIND_REVIEW, 2),
+            row(9 * DAY_MS, ANKI_KIND_REVIEW, 4),
+        ],
+        &[],
+        &[],
+    )
+    .unwrap();
+    assert_eq!(anki.instances().len(), 1);
+    let mut runs = vec![anki.instances()[0].clone()];
+    for grade in [Grade::Again, Grade::Hard, Grade::Easy] {
+        runs.push(instance(&[
+            (i64::MIN, Grade::Easy),
+            (0, grade),
+            (i64::MAX - 1, grade),
+            (i64::MAX, Grade::Again),
+        ]));
+    }
+    let bits = |state: &ModelState| {
+        [
+            state.stability().to_bits(),
+            state.difficulty().to_bits(),
+            state.stability_fast().to_bits(),
+        ]
+    };
+    for model in [default_model(), Model::new(&frozen_c4()).unwrap()] {
+        for run in &runs {
+            let states = model.states(run.run());
+            assert_eq!(states.len(), run.reviews().len());
+            for (index, state) in states.iter().enumerate() {
+                let prefix = model.state(run.prefix(index + 1).unwrap());
+                match (state, &prefix) {
+                    (Ok(state), Ok(prefix)) => {
+                        assert_eq!(bits(state), bits(prefix), "{run:?} after review {index}")
+                    }
+                    (Err(_), Err(_)) => {}
+                    _ => panic!("{run:?} after review {index}: {state:?} against {prefix:?}"),
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn difficulty_is_held_to_the_range_the_model_states() {
     let model = default_model();
