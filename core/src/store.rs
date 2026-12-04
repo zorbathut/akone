@@ -891,6 +891,11 @@ impl Store {
         Ok((record, payload))
     }
 
+    /// The log's highest `seq`, which names its content (see `ledger`): a state worked out from the log is current while this is unchanged. A single indexed query.
+    pub fn log_seq(&self) -> Result<i64, Error> {
+        event_seq_max(&self.log)
+    }
+
     /// The whole log, typed; an event this version cannot read is listed in the ledger, not an error.
     ///
     /// Read once and kept while the log is unchanged: a status reads it several times, and reading a long log takes most of a second. The log only grows (a trigger refuses any change or deletion of an event, and only the holder of the store's exclusive lock writes to it), so its highest `seq` names its content; it is asked for on every call, a single indexed query, and a ledger read at another is read again. So the ledger kept cannot differ from the log, whoever appended to it.

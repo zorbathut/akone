@@ -4,7 +4,7 @@
 //!
 //! **Search.** The query is folded and split on whitespace; a card matches when every word occurs in its text. An empty query matches every card. The first `limit` matches are listed, with the count of all of them.
 //!
-//! **A card's state** (`CardBrowseState`) is worked out from the log and the live state, once per import and log (`Session` keeps it until either changes); see `CardBrowseState` for the rules.
+//! **A card's state** (`CardBrowseState`) is worked out from the index's cards, the log and the live state, once per import and log, apart from the text index (`Session` keeps it until either changes); see `CardBrowseState` for the rules.
 
 use std::collections::HashMap;
 
@@ -33,6 +33,33 @@ pub fn browse_fold(text: &str) -> String {
     folded.nfc().collect()
 }
 
+/// What a card's browsing state reads of the card itself (`CardBrowseState`'s first rules): the one place they are derived, for the text index and for the cards' states alike.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CardBrowseFlags {
+    /// Why Shuhari cannot show it, if it cannot: the index says it cannot render it, or its home deck is not in the collection.
+    pub unsupported: Option<String>,
+    /// Anki has it suspended in the import in force.
+    pub anki_suspended: bool,
+}
+
+impl CardBrowseFlags {
+    /// The flags of `card`, a card of the import in force, given the cards the index cannot render (`AnkiIndex::cards_unsupported`) and the collection's decks, both by id.
+    pub fn of<T>(
+        card: &AnkiCard,
+        unsupported: &HashMap<i64, String>,
+        decks: &HashMap<i64, T>,
+    ) -> CardBrowseFlags {
+        let deck_id = card.deck_home();
+        CardBrowseFlags {
+            unsupported: unsupported.get(&card.id).cloned().or_else(|| {
+                (!decks.contains_key(&deck_id))
+                    .then(|| format!("its deck {deck_id} is not in the collection"))
+            }),
+            anki_suspended: card.queue == ANKI_QUEUE_SUSPENDED,
+        }
+    }
+}
+
 /// One card of the import in force, as the listing and the search have it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CardBrowseEntry {
@@ -42,9 +69,8 @@ pub struct CardBrowseEntry {
     pub deck: String,
     pub question: String,
     pub answer: String,
-    /// Why Shuhari cannot show it, if it cannot.
+    /// `CardBrowseFlags`.
     pub unsupported: Option<String>,
-    /// Anki has it suspended in the import in force.
     pub anki_suspended: bool,
     /// What a search reads (see the module comment).
     pub haystack: String,
@@ -95,22 +121,16 @@ impl CardBrowseJob {
             .into_iter()
             .map(|deck| (deck.id, deck.name_human()))
             .collect();
-        let mut unsupported: HashMap<i64, String> = self.unsupported.into_iter().collect();
+        let unsupported: HashMap<i64, String> = self.unsupported.into_iter().collect();
         let mut renderer = AnkiListingRenderer::new();
         let mut keyed = Vec::new();
         for card in self.cards {
             let note = notes.get(&card.nid);
             let notetype = note.and_then(|note| notetypes.get(&note.mid));
             let (question, answer) = renderer.texts(&card, note, notetype);
-            let deck_id = card.deck_home();
-            // A card whose home deck the collection lacks is listed, under no deck, as one Shuhari cannot show.
-            let (deck, deck_missing) = match decks.get(&deck_id) {
-                Some(deck) => (deck.clone(), None),
-                None => (
-                    String::new(),
-                    Some(format!("its deck {deck_id} is not in the collection")),
-                ),
-            };
+            let flags = CardBrowseFlags::of(&card, &unsupported, &decks);
+            // A card whose home deck the collection lacks is listed under no deck.
+            let deck = decks.get(&card.deck_home()).cloned().unwrap_or_default();
             let mut parts = vec![question.clone(), answer.clone()];
             if let Some(note) = note {
                 parts.extend(note.fields.iter().map(|field| html_text_line(field)));
@@ -123,12 +143,12 @@ impl CardBrowseJob {
                 key,
                 CardBrowseEntry {
                     card_id: card.id,
-                    deck_id,
+                    deck_id: card.deck_home(),
                     deck,
                     question,
                     answer,
-                    unsupported: unsupported.remove(&card.id).or(deck_missing),
-                    anki_suspended: card.queue == ANKI_QUEUE_SUSPENDED,
+                    unsupported: flags.unsupported,
+                    anki_suspended: flags.anki_suspended,
                     haystack,
                 },
             ));

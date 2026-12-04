@@ -20,18 +20,18 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::anki_index::IndexMedia;
+use crate::anki_index::{AnkiIndex, IndexMedia};
 use crate::anki_read::{ANKI_CARD_KIND_NEW, AnkiCard};
 use crate::anki_render::anki_card_render;
 use crate::answer_time::{AnswerSeconds, AnswerTimes};
 use crate::card_browse::{
-    CardBrowseDetail, CardBrowseEntry, CardBrowseField, CardBrowseFound, CardBrowseIndex,
+    CardBrowseDetail, CardBrowseField, CardBrowseFlags, CardBrowseFound, CardBrowseIndex,
     CardBrowseJob, CardBrowsePrediction, CardBrowseRendered, CardBrowseReview, CardBrowseRow,
     CardBrowseSource, CardBrowseState, CardBrowseStatus, browse_text_short,
 };
 use crate::card_history::{
-    CardInputs, CardNotice, CardProblem, CardShowing, card_showings, collection_inputs,
-    fit_instances, reviews_card,
+    CardInputs, CardNotice, CardProblem, CardShowing, CollectionInputs, card_showings,
+    collection_inputs, fit_instances, reviews_card,
 };
 use crate::deck_cost::{
     DECK_COST_SHRINK_CARDS, DeckCost, DeckCostCard, deck_cost_card, deck_costs,
@@ -1945,7 +1945,7 @@ pub struct Session {
     /// The text index of the import in force for browsing, built on first use and again when another import comes into force.
     browse: Option<CardBrowseIndex>,
     /// Every card's browsing state, for the import and the log it was worked out from.
-    browse_statuses: Option<BrowseStatuses>,
+    card_states: Option<CardStates>,
     /// How many times `browse` has been built.
     browse_index_builds: u64,
     /// The import whose text index a job is building off the lock (`browse_job`), if one is.
@@ -1963,18 +1963,60 @@ pub enum SessionBrowseJob {
     Build(Box<CardBrowseJob>),
 }
 
-/// Every card's state for browsing (`card_browse::CardBrowseStatus`), by card id, as worked out for one import and one reading of the log (the ledger the store hands out until the log changes).
-struct BrowseStatuses {
+/// Every card of the import in force with its state for browsing (`card_browse::CardBrowseStatus`), by card id, as worked out for one import and one state of the log (its highest `seq`, `store::Store::log_seq`), from the index's cards.
+struct CardStates {
     import_event_id: String,
-    ledger: Arc<EventLedger>,
+    log_seq: i64,
     statuses: HashMap<i64, CardBrowseStatus>,
     /// Why cards the index cannot account for are shown as ones Shuhari cannot show (`browse_status`), by card id.
     problems: HashMap<i64, String>,
 }
 
-/// A card's browsing state (see `card_browse::CardBrowseState` for the rules): from its entry, its eligibility, its history inputs and, with a model in use, the live state. A card these do not account for (no eligibility, or eligible and not in the live state) is one Shuhari cannot show, with why, so that it never stops the listing of the others.
+/// Every card's state for `import_event_id`, the import in force in `index`, from `collected` (read from the log at `log_seq`) and, with a model in use, the live state.
+fn card_states_build(
+    import_event_id: &str,
+    log_seq: i64,
+    index: &AnkiIndex,
+    collected: &CollectionInputs,
+    live: Option<&Live>,
+) -> Result<CardStates, Error> {
+    let eligibility = cards_eligibility(index, &collected.ledger)?;
+    let unsupported: HashMap<i64, String> = index.cards_unsupported()?.into_iter().collect();
+    let decks: HashMap<i64, ()> = index
+        .decks()?
+        .into_iter()
+        .map(|deck| (deck.id, ()))
+        .collect();
+    let mut statuses = HashMap::new();
+    let mut problems = HashMap::new();
+    for card in &collected.cards {
+        let flags = CardBrowseFlags::of(card, &unsupported, &decks);
+        let (status, problem) = browse_status(
+            card.id,
+            flags.unsupported.is_some(),
+            flags.anki_suspended,
+            eligibility.get(&card.id),
+            collected.inputs.cards.get(&card.id),
+            live,
+        );
+        statuses.insert(card.id, status);
+        if let Some(problem) = problem {
+            problems.insert(card.id, problem);
+        }
+    }
+    Ok(CardStates {
+        import_event_id: import_event_id.to_string(),
+        log_seq,
+        statuses,
+        problems,
+    })
+}
+
+/// A card's browsing state (see `card_browse::CardBrowseState` for the rules): from whether Shuhari cannot render it and whether Anki has it suspended (`card_browse::CardBrowseEntry::unsupported` and `anki_suspended`), its eligibility, its history inputs and, with a model in use, the live state. A card these do not account for (no eligibility, or eligible and not in the live state) is one Shuhari cannot show, with why, so that it never stops the listing of the others.
 fn browse_status(
-    entry: &CardBrowseEntry,
+    card_id: i64,
+    unsupported: bool,
+    anki_suspended: bool,
     eligibility: Option<&CardEligibility>,
     inputs: Option<&CardInputs>,
     live: Option<&Live>,
@@ -1987,7 +2029,7 @@ fn browse_status(
             .count()
             + inputs.reviews.len()
     }) as u64;
-    let unsupported = |reason: &str| {
+    let unaccounted = |reason: &str| {
         (
             CardBrowseStatus {
                 state: CardBrowseState::Unsupported,
@@ -1997,9 +2039,9 @@ fn browse_status(
         )
     };
     let Some(eligibility) = eligibility else {
-        return unsupported("the index does not say whether Shuhari may show it");
+        return unaccounted("the index does not say whether Shuhari may show it");
     };
-    let state = if entry.unsupported.is_some() {
+    let state = if unsupported {
         CardBrowseState::Unsupported
     } else {
         match eligibility {
@@ -2007,14 +2049,14 @@ fn browse_status(
             CardEligibility::SuspendedAtHandover | CardEligibility::SuspendedWhenFirstSeen => {
                 CardBrowseState::Suspended
             }
-            CardEligibility::NotHandedOver if entry.anki_suspended => CardBrowseState::Suspended,
+            CardEligibility::NotHandedOver if anki_suspended => CardBrowseState::Suspended,
             CardEligibility::NotHandedOver => CardBrowseState::Anki,
             CardEligibility::Eligible => match live {
                 None if reviews == 0 => CardBrowseState::New,
                 None => CardBrowseState::Unscheduled,
                 Some(live) => {
-                    let Some(card) = live.cards.get(&entry.card_id) else {
-                        return unsupported("it may be shown, but the scheduler does not have it");
+                    let Some(card) = live.cards.get(&card_id) else {
+                        return unaccounted("it may be shown, but the scheduler does not have it");
                     };
                     match &card.memory {
                         Err(_) => CardBrowseState::Unscheduled,
@@ -2035,7 +2077,7 @@ fn browse_status(
     (CardBrowseStatus { state, reviews }, None)
 }
 
-fn browse_status_of(statuses: &BrowseStatuses, card_id: i64) -> Result<CardBrowseStatus, Error> {
+fn browse_status_of(statuses: &CardStates, card_id: i64) -> Result<CardBrowseStatus, Error> {
     statuses
         .statuses
         .get(&card_id)
@@ -2061,7 +2103,7 @@ impl Session {
             scripted: false,
             fault_refresh: false,
             browse: None,
-            browse_statuses: None,
+            card_states: None,
             browse_index_builds: 0,
             browse_claim: None,
         }
@@ -2822,10 +2864,9 @@ impl Session {
             .as_ref()
             .is_some_and(|browse| browse.import_event_id == built.import_event_id)
         {
-            // Built already, by a search that did not wait for the claim (`browse_ensure`): the index kept stays, with the states worked out against it.
+            // Built already, by a search that did not wait for the claim (`browse_ensure`): the index kept stays.
             return Ok(false);
         }
-        self.browse_statuses = None;
         self.browse = Some(built);
         self.browse_index_builds += 1;
         Ok(true)
@@ -2846,44 +2887,44 @@ impl Session {
             let built = job.run()?;
             self.browse_store(built)?;
         }
-        let ledger = self.store.ledger()?;
-        if self.browse_statuses.as_ref().is_some_and(|statuses| {
-            statuses.import_event_id == import.event_id && Arc::ptr_eq(&statuses.ledger, &ledger)
+        let log_seq = self.store.log_seq()?;
+        self.card_states_ensure(&import.event_id, log_seq, None)?;
+        Ok(true)
+    }
+
+    /// Brings the cards' states up to the import `import_event_id`, the one in force, and the log at `log_seq`, worked out from `collected` when given (read at `log_seq`) and otherwise read for them.
+    fn card_states_ensure(
+        &mut self,
+        import_event_id: &str,
+        log_seq: i64,
+        collected: Option<&CollectionInputs>,
+    ) -> Result<(), Error> {
+        if self.card_states.as_ref().is_some_and(|states| {
+            states.import_event_id == import_event_id && states.log_seq == log_seq
         }) {
-            return Ok(true);
+            return Ok(());
         }
-        let collected = collection_inputs(&mut self.store)?;
-        let eligibility = cards_eligibility(self.store.index()?, &collected.ledger)?;
+        let read;
+        let collected = match collected {
+            Some(collected) => collected,
+            None => {
+                read = collection_inputs(&mut self.store)?;
+                &read
+            }
+        };
         let live = if self.browse_live()? {
             self.live.as_ref()
         } else {
             None
         };
-        let browse = self
-            .browse
-            .as_ref()
-            .ok_or_else(|| Error::Internal("the browsing index was not built".to_string()))?;
-        let mut statuses = HashMap::new();
-        let mut problems = HashMap::new();
-        for entry in &browse.entries {
-            let (status, problem) = browse_status(
-                entry,
-                eligibility.get(&entry.card_id),
-                collected.inputs.cards.get(&entry.card_id),
-                live,
-            );
-            statuses.insert(entry.card_id, status);
-            if let Some(problem) = problem {
-                problems.insert(entry.card_id, problem);
-            }
-        }
-        self.browse_statuses = Some(BrowseStatuses {
-            import_event_id: import.event_id,
-            ledger: collected.ledger,
-            statuses,
-            problems,
-        });
-        Ok(true)
+        self.card_states = Some(card_states_build(
+            import_event_id,
+            log_seq,
+            self.store.index()?,
+            collected,
+            live,
+        )?);
+        Ok(())
     }
 
     /// Builds the live state if it is not built and there is a model in use; whether it is there.
@@ -2895,10 +2936,10 @@ impl Session {
         }
     }
 
-    fn browse_parts(&self) -> Result<(&CardBrowseIndex, &BrowseStatuses), Error> {
+    fn browse_parts(&self) -> Result<(&CardBrowseIndex, &CardStates), Error> {
         self.browse
             .as_ref()
-            .zip(self.browse_statuses.as_ref())
+            .zip(self.card_states.as_ref())
             .ok_or_else(|| Error::Internal("browsing was not brought up to date".to_string()))
     }
 
