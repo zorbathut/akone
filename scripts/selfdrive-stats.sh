@@ -20,7 +20,7 @@ SHUHARI_SELFDRIVE_SCENE_OUT="$work/scene" cargo test --quiet --manifest-path "$r
 
 status=0
 SHUHARI_DATA_DIR="$work/scene/store" SHUHARI_SELFDRIVE="stats" SHUHARI_SELFDRIVE_SHOTS="$shots" WEBKIT_DISABLE_COMPOSITING_MODE=1 \
-    timeout 300 xvfb-run -a -n 120 "$app" >"$shots/app.log" 2>&1 || status=$?
+    env -u WAYLAND_DISPLAY GDK_BACKEND=x11 timeout 300 xvfb-run -a -n 120 "$app" >"$shots/app.log" 2>&1 || status=$?
 if grep -q '\[csp\]' "$shots/app.log"; then
     echo "selfdrive-stats.sh: the page reported a CSP violation (see $shots/app.log)" >&2
     [ "$status" -ne 0 ] || status=1

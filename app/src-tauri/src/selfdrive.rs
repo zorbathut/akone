@@ -2,7 +2,9 @@
 //!
 //! A script that fails says why on the console and makes the app exit with status 1 once the window has closed.
 //!
-//! It runs from a build of its own, with the front end built in, which `cargo test` cannot overwrite with a build lacking it: in `app/`, `CARGO_TARGET_DIR=../../target/selfdrive npx tauri build --debug --no-bundle` (tauri runs cargo in `app/src-tauri`, so the directory is relative to that, and the build lands in the repository's `target/selfdrive`), then `SHUHARI_DATA_DIR=<a scratch copy> SHUHARI_SELFDRIVE=<script> SHUHARI_SELFDRIVE_SHOTS=<absolute dir> WEBKIT_DISABLE_COMPOSITING_MODE=1 xvfb-run -a ../target/selfdrive/debug/shuhari-app`.
+//! It runs from a build of its own, with the front end built in, which `cargo test` cannot overwrite with a build lacking it: in `app/`, `CARGO_TARGET_DIR=../../target/selfdrive npx tauri build --debug --no-bundle` (tauri runs cargo in `app/src-tauri`, so the directory is relative to that, and the build lands in the repository's `target/selfdrive`), then `SHUHARI_DATA_DIR=<a scratch copy> SHUHARI_SELFDRIVE=<script> SHUHARI_SELFDRIVE_SHOTS=<absolute dir> WEBKIT_DISABLE_COMPOSITING_MODE=1 env -u WAYLAND_DISPLAY GDK_BACKEND=x11 xvfb-run -a ../target/selfdrive/debug/shuhari-app`.
+//!
+//! Self-drive refuses to start while `WAYLAND_DISPLAY` is set: GTK prefers Wayland to the `DISPLAY` that Xvfb gives, so under a Wayland session the window would open on the user's desktop instead of on Xvfb. It refuses on stderr and exits with status 2 before Tauri starts (`selfdrive_display_check`), since a refusal shown the usual way, in the app's window, would itself open one.
 //!
 //! Under Xvfb, WebKitGTK's compositing mode can leave the webview painting no animation frame until something forces a paint, and a card's shown time waits for one, so a script stalls at its first question; `WEBKIT_DISABLE_COMPOSITING_MODE=1` avoids it.
 //!
@@ -41,6 +43,27 @@ pub fn selfdrive_from_env() -> Result<Option<Selfdrive>, ErrorReport> {
     std::fs::create_dir_all(&shots)
         .map_err(|error| refused(format!("{}: {error}", shots.display())))?;
     Ok(Some(Selfdrive { script, shots }))
+}
+
+/// Why self-drive must not start on this display, if it must not: with `WAYLAND_DISPLAY` set, GTK opens the window on that Wayland desktop rather than on the Xvfb display the scripts give it.
+pub fn selfdrive_display_refusal(wayland_display: Option<std::ffi::OsString>) -> Option<String> {
+    wayland_display.filter(|display| !display.is_empty()).map(|display| {
+        format!(
+            "{SELFDRIVE_ENV} runs only on an X display of its own, but WAYLAND_DISPLAY is set ({}), so the window would open on this desktop: run it with `env -u WAYLAND_DISPLAY GDK_BACKEND=x11 xvfb-run -a`, as the scripts do",
+            display.to_string_lossy()
+        )
+    })
+}
+
+/// Exits with status 2, saying why on stderr, when self-drive is asked for on a display it must not open a window on. Called before Tauri builds anything, so the refusal opens no window.
+pub fn selfdrive_display_check() {
+    if std::env::var_os(SELFDRIVE_ENV).is_none() {
+        return;
+    }
+    if let Some(message) = selfdrive_display_refusal(std::env::var_os("WAYLAND_DISPLAY")) {
+        eprintln!("{message}");
+        std::process::exit(2);
+    }
 }
 
 /// The self-drive mode in force, as managed state.
@@ -188,4 +211,16 @@ pub async fn selfdrive_window_size(
     window
         .set_size(tauri::LogicalSize::new(request.width, request.height))
         .map_err(|error| ErrorReport::internal(format!("resizing the window: {error}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn self_drive_refuses_a_wayland_session_and_only_that() {
+        assert!(selfdrive_display_refusal(Some("wayland-0".into())).is_some());
+        assert!(selfdrive_display_refusal(Some("".into())).is_none());
+        assert!(selfdrive_display_refusal(None).is_none());
+    }
 }

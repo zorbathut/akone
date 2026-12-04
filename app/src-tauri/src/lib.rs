@@ -250,6 +250,8 @@ pub fn run() {
     let env_checked =
         env_retired_check(std::env::vars_os().map(|(name, _)| name)).map_err(ErrorReport::from);
     #[cfg(selfdrive)]
+    selfdrive::selfdrive_display_check();
+    #[cfg(selfdrive)]
     let selfdrive = env_checked.and_then(|()| selfdrive::selfdrive_from_env());
     #[cfg(selfdrive)]
     let startup = AppStartup::new(selfdrive.clone().and_then(|selfdrive| {

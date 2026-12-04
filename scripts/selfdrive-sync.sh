@@ -54,7 +54,7 @@ curl -s -o /dev/null "$base/v1/info" || fail "the server did not come up"
 
 # A development build syncs only when allowed for the run; the store is fresh, as the script refuses one already set up to sync.
 SHUHARI_SYNC_ALLOW=1 SHUHARI_DATA_DIR="$work/store" SHUHARI_SELFDRIVE="sync:port=$port:code=$code" SHUHARI_SELFDRIVE_SHOTS="$shots" WEBKIT_DISABLE_COMPOSITING_MODE=1 \
-    xvfb-run -a -n 120 "$app" >"$shots/app.log" 2>&1 &
+    env -u WAYLAND_DISPLAY GDK_BACKEND=x11 xvfb-run -a -n 120 "$app" >"$shots/app.log" 2>&1 &
 app_pid=$!
 
 # Waits for the page's snapshot named `name`, while the app runs.

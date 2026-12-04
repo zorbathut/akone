@@ -25,6 +25,6 @@ SHUHARI_SELFDRIVE_SCENE_OUT="$work/scene" cargo test --quiet --manifest-path "$r
 
 status=0
 SHUHARI_DATA_DIR="$work/store" SHUHARI_SELFDRIVE="browse" SHUHARI_SELFDRIVE_SHOTS="$shots" WEBKIT_DISABLE_COMPOSITING_MODE=1 \
-    timeout 300 xvfb-run -a -n 120 "$app" >"$shots/app.log" 2>&1 || status=$?
+    env -u WAYLAND_DISPLAY GDK_BACKEND=x11 timeout 300 xvfb-run -a -n 120 "$app" >"$shots/app.log" 2>&1 || status=$?
 echo "selfdrive-browse.sh: the app exited with $status; snapshots and the app's log in $shots" >&2
 exit "$status"
