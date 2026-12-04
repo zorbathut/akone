@@ -717,3 +717,41 @@ The name Ezber was taken by someone else; the project became Shuhari (守破離,
 - **The switch** of the owner's phone, desktop and server is a checklist in `CLAUDE.md` ("Switching from Ezber"), whose order keeps every event: the phone's reach the desktop before the account is reset, and the server runs the new build before any new device uploads.
 - **Events record the new client names** (`shuhari-app`, `shuhari-cli`, `shuhari-core`) from now on; events already written keep `ezber-…`, being history. Nothing reads `client.name` back.
 - Everything else is a plain rename: crates and binaries, the media scheme (`shuharimedia`), log prefixes and the logcat tag, the HTTP realm, the research package, type and function names, the front end's package and strings.
+
+## 24. Statistics (2026-12-04)
+
+The owner asked for a stats page for each deck and for the whole collection, following Anki's for now. Built read-only: Home's "Statistics" (desktop and phone) and `shuhari-cli stats [--deck NAME]`. Anki's graphs, in Shuhari's terms: today, future due, a calendar, reviews by day (count or time), card counts, intervals, stability, difficulty, retrievability, true retention, the hours of the day, the answer buttons, and cards started by day (in place of Anki's "added", since a deck package's cards carry their author's dates).
+
+- **Scope**: the collection, or a deck with the decks under it by name. A card's whole history follows it into its current deck. The collection also counts the history of cards no longer in it, as Anki does.
+- **Days are local days from midnight**, worked out by the device's time-zone rules (daylight saving included) through a calendar the caller passes in. Without the `local-calendar` feature, the core reads no time zone. A day is for display only; nothing in scheduling reads it. "Today" shows both the rolling 24 hours Home and the intake count and the calendar day.
+- **Kinds of review.** A Shuhari review is classified by the history rule the model, Browse and `deck_cost` share:
+  - learn: the first day of its run
+  - relearn: a lapse return
+  - otherwise early, when its pick was early by the intake's rule
+  - otherwise young or mature, by the time since the previous review in the same run, under or over 21 days
+
+  Anki rows keep Anki's own labels: revlog type, and young or mature by `lastIvl`. True retention uses Anki's rule for Anki rows. For Shuhari reviews it counts due reviews past their first day, failing a guess or a stuck press, and shows the mean predicted recall beside the pass rate. Scripted reviews count nowhere. A showing taken down counts in time but not in reviews.
+- **Card counts are Browse's states** from one table the two share. Young and mature cards are split by the time to 90% recall. The model's figures (intervals, stability as the time to 90% recall, difficulty, recall now, future due) are snapshots under the model in use and the current threshold, covering cards with a memory, and are labelled as predictions. Future due counts learning and lapse-return cards as "returning soon", undated.
+- **Hand-drawn SVG**, with no charting library. The front end chooses ranges, coarsens to at most 70 bars and draws cumulative lines. The core gives days, fine bins, and fixed windows (30, 90 and 365 days, and all) for the hours, buttons and retention.
+- **Cost [measured]** on a copy of the owner's store (51,582 Anki rows, 1,737 Shuhari reviews, 883 cards), release build:
+
+  | Call | Time | Answer size |
+  |---|---|---|
+  | Collection, first call after a write | 51 ms | 182 KB of JSON |
+  | Collection, next call | 10 ms | |
+  | Largest deck | 5 ms | |
+
+  The whole `shuhari-cli stats` run, opening included, takes 0.29 s. On 20,000 generated cards the first call takes 77–90 ms. All of it runs under the session lock.
+- **On the owner's store [measured]**: true retention over all Shuhari reviews is 81.9% for young and 80.0% for mature, against a mean predicted recall of 82.5%. Anki's history overall is 73.3% young and 83.0% mature.
+
+**Known limits.**
+- Choices (ranges, backlog, separate inactive) are not kept between visits.
+- Bars don't open Browse.
+- There is no search scope.
+- Past reviews are placed by today's time-zone rules, not by the offset recorded at the time.
+- No rollover hour, so a sitting past midnight splits across two days.
+- No ease graph and no daily load.
+- Calendar squares are small at phone width.
+- A reset between a showing taken down and the card's next review files that showing under the review's kind. Scripted reviews still shape the phases of later reviews (self-drive data only).
+
+**Not verified**: not run on the phone (the back key, the time zone through `chrono::Local` on Android). Tooltips were driven by dispatched events, not a real pointer.
