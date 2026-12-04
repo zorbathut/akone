@@ -40,6 +40,7 @@ import {
   statsShares,
   statsSourcesSummed,
   statsStartedBars,
+  statsTickPlaces,
   statsToday,
   statsWeekday,
 } from "./stats";
@@ -175,6 +176,17 @@ describe("the calendar", () => {
   it("writes days as distinct dates", () => {
     expect(statsDayText(STATS_TODAY)).not.toBe(statsDayText(STATS_TODAY - 1));
     expect(statsDayText(STATS_TODAY)).toContain("2026");
+  });
+});
+
+describe("tick labels", () => {
+  it("are clamped inside the chart by their width and dropped where they would reach the one before", () => {
+    // Four 4-character labels (28 px at 7 px a character), bars 20 px apart from x 10, in a chart 80 px wide.
+    const places = statsTickPlaces(["aaaa", "bbbb", "cccc", "dddd"], [10, 30, 50, 70], 80, 4, 7, 6);
+    // The first is pushed right to sit inside; the second would reach it; the third fits; the fourth, pushed left to fit, reaches the third.
+    expect(places).toEqual([14, undefined, 50, undefined]);
+    // Only the labels `statsTicksShown` picks are tried, and an empty one never is.
+    expect(statsTickPlaces(["a", "", "c"], [10, 50, 90], 200, 1, 7, 6)).toEqual([10, undefined, undefined]);
   });
 });
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-import { type ChartBar, type ChartSeries, statsAxis, statsBarsEmpty, statsCumulative, statsPercentText, statsTicksShown } from "./stats";
+import { type ChartBar, type ChartSeries, statsAxis, statsBarsEmpty, statsCumulative, statsPercentText, statsTickPlaces } from "./stats";
 import StatsPlot from "./stats-plot.svelte";
 
 let {
@@ -29,8 +29,11 @@ const LEFT = 44;
 const RIGHT = 8;
 const TOP = 8;
 const BOTTOM = 22;
-/** The least room a tick label is given, so that labels never overlap. */
+/** The room a tick label is given, which decides how many are tried. */
 const TICK_ROOM = 64;
+/** A tick label's estimated width a character at its 11 px size, a little over the widest of its tabular digits and letters, and the least space between two labels. */
+const TICK_CHAR_PX = 7;
+const TICK_GAP = 6;
 
 let width = $state(0);
 let active = $state<string | undefined>(undefined);
@@ -41,24 +44,22 @@ const plotWidth = $derived(Math.max(0, width - LEFT - RIGHT));
 const plotHeight = HEIGHT - TOP - BOTTOM;
 const step = $derived(bars.length === 0 ? 0 : plotWidth / bars.length);
 const gap = $derived(Math.min(2, step * 0.2));
-const ticksShown = $derived(statsTicksShown(bars.map((bar) => bar.tick), Math.floor(plotWidth / TICK_ROOM)));
+const tickPlaces = $derived(
+  statsTickPlaces(
+    bars.map((bar) => bar.tick),
+    bars.map((_, index) => LEFT + (index + 0.5) * step),
+    width,
+    Math.floor(plotWidth / TICK_ROOM),
+    TICK_CHAR_PX,
+    TICK_GAP,
+  ),
+);
 const grand = $derived(totals.reduce((sum, value) => sum + value, 0));
 const running = $derived(statsCumulative(totals));
 const keys = $derived(bars.map((_, index) => String(index)));
 
 function y(value: number): number {
   return TOP + plotHeight - (value / axis.top) * plotHeight;
-}
-
-/** A tick label under its bar, or near an end of the axis flush with that end, so that it is never cut off. */
-function tickPlace(centre: number): { readonly x: number; readonly anchor: "start" | "middle" | "end" } {
-  if (centre < LEFT + TICK_ROOM / 3) {
-    return { x: Math.max(0, centre - step / 2), anchor: "start" };
-  }
-  if (centre > width - RIGHT - TICK_ROOM / 3) {
-    return { x: Math.min(width, centre + step / 2), anchor: "end" };
-  }
-  return { x: centre, anchor: "middle" };
 }
 
 /** Each segment's rectangle, bottom up. */
@@ -126,9 +127,9 @@ const tooltip = $derived.by(() => {
               class:dim={active !== undefined && active !== String(index)}
             />
           {/each}
-          {#if ticksShown[index]}
-            {@const place = tickPlace(LEFT + (index + 0.5) * step)}
-            <text class="label" x={place.x} y={HEIGHT - 6} text-anchor={place.anchor}>{bar.tick}</text>
+          {@const tickX = tickPlaces[index]}
+          {#if tickX !== undefined}
+            <text class="label" x={tickX} y={HEIGHT - 6} text-anchor="middle">{bar.tick}</text>
           {/if}
         {/each}
         {#if line !== ""}

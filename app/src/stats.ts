@@ -184,6 +184,39 @@ export function statsTicksShown(ticks: readonly string[], fit: number): boolean[
   return shown;
 }
 
+/** A tick label's width in pixels, estimated from its length at `charWidth` pixels a character (the charts' labels are short, in a small tabular font). */
+function tickWidth(text: string, charWidth: number): number {
+  return text.length * charWidth;
+}
+
+/**
+ * Where each tick label of a chart `width` wide is centred, or undefined for none: of the labels `statsTicksShown` picks, each centred under its bar (`centres`) but clamped so that the whole label, by its estimated width, lies inside the chart, and dropped when it would then reach a label kept before it, `gap` pixels apart at least.
+ */
+export function statsTickPlaces(
+  ticks: readonly string[],
+  centres: readonly number[],
+  width: number,
+  fit: number,
+  charWidth: number,
+  gap: number,
+): (number | undefined)[] {
+  const shown = statsTicksShown(ticks, fit);
+  let reached = Number.NEGATIVE_INFINITY;
+  return ticks.map((tick, index) => {
+    const centre = centres[index];
+    if (!shown[index] || centre === undefined) {
+      return undefined;
+    }
+    const half = tickWidth(tick, charWidth) / 2;
+    const x = Math.max(half, Math.min(centre, width - half));
+    if (x - half < reached + gap) {
+      return undefined;
+    }
+    reached = x + half;
+    return x;
+  });
+}
+
 /** Where a tooltip `tooltipWidth` wide is centred to sit over `centre` yet wholly inside a chart `width` wide (at its left edge when it is wider than the chart). */
 export function statsTooltipLeft(centre: number, tooltipWidth: number, width: number): number {
   const half = tooltipWidth / 2;
