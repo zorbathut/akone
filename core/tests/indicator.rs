@@ -1484,7 +1484,7 @@ fn sitting(session: &mut Session, clock: &ClockManual, answers: &mut u64) -> Sit
             .unwrap();
         clock.advance(1_000);
         session
-            .review_grade(grade, false, 3, 4, Vec::new())
+            .review_grade(grade, false, 3, 4, Vec::new(), Vec::new())
             .unwrap();
         clock.advance(1_000);
     }

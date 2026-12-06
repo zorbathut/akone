@@ -69,7 +69,9 @@ fn review_up(session: &mut Session, grade: Grade) {
     session
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
-    session.review_grade(grade, false, 3, 4, vec![]).unwrap();
+    session
+        .review_grade(grade, false, 3, 4, vec![], Vec::new())
+        .unwrap();
 }
 
 /// One round with no fault.
@@ -726,7 +728,7 @@ fn sending_runs_with_a_card_up_and_a_round_with_a_card_up_stops_short_then_resum
     let interrupted = round(&mut remote, &mut b);
     assert!(matches!(interrupted.end, SyncEnd::Interrupted));
     assert!(interrupted.merged.is_empty());
-    b.session.review_abandon(None, vec![]).unwrap();
+    b.session.review_abandon(None, vec![], Vec::new()).unwrap();
     let resumed = round(&mut remote, &mut b);
     assert!(!resumed.merged.is_empty());
     media(&resumed);

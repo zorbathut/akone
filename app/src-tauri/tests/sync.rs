@@ -303,6 +303,7 @@ fn review_one(state: &AppState) -> i64 {
             answer_shown_ms: 2,
             answered_ms: 3,
             focus_lapses: vec![],
+            overlays: Vec::new(),
         },
     )
     .unwrap()
@@ -894,6 +895,7 @@ fn a_stuck_press_s_review_written_as_its_card_is_taken_down_is_paced_as_an_answe
             ReviewAbandonRequest {
                 answer_shown_ms: Some(3),
                 focus_lapses: vec![],
+                overlays: Vec::new(),
             },
         )
         .unwrap() else {
@@ -1050,6 +1052,7 @@ fn a_correction_or_a_card_taken_down_asks_for_no_sending_by_itself() {
         ReviewAbandonRequest {
             answer_shown_ms: None,
             focus_lapses: vec![],
+            overlays: Vec::new(),
         },
     )
     .unwrap() else {
@@ -1119,6 +1122,7 @@ fn a_round_interrupted_by_a_card_going_up_is_not_a_failure_and_the_next_resumes(
             answer_shown_ms: 2,
             answered_ms: 3,
             focus_lapses: vec![],
+            overlays: Vec::new(),
         },
     )
     .unwrap();

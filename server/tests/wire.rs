@@ -202,7 +202,7 @@ fn neither_what_the_devices_send_nor_what_the_server_keeps_holds_anything_in_cle
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
     a.session
-        .review_grade(Grade::Good, false, 3, 4, vec![])
+        .review_grade(Grade::Good, false, 3, 4, vec![], Vec::new())
         .unwrap();
     let crafted: Vec<(i64, EventWire)> = (1..=30)
         .map(|number| {

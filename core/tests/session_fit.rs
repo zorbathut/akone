@@ -173,7 +173,7 @@ fn review_once(session: &mut Session, grade: Grade) {
         .review_reveal(EventRevealButton::Show, 2, Vec::new())
         .unwrap();
     session
-        .review_grade(grade, false, 3, 4, Vec::new())
+        .review_grade(grade, false, 3, 4, Vec::new(), Vec::new())
         .unwrap();
 }
 
@@ -205,7 +205,7 @@ fn a_fit_that_lands_while_a_card_is_up_leaves_the_card_to_be_finished_under_the_
         .review_reveal(EventRevealButton::Show, 2, Vec::new())
         .unwrap();
     let review = session
-        .review_grade(Grade::Good, false, 3, 4, Vec::new())
+        .review_grade(Grade::Good, false, 3, 4, Vec::new(), Vec::new())
         .unwrap();
     let EventBody::Review(review) = review.event.body().unwrap() else {
         panic!("a review")

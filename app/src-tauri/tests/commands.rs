@@ -8,10 +8,10 @@ use shuhari_app::dto::{
     DeckHandoverRequest, DeckImportDeckState, DeckImportPlan, DeckImportPreview,
     DeckImportPreviewRequest, DeckImportRun, DeckImportRunRequest, ErrorKind, ErrorReport,
     FocusLapse, ImportReplaceShown, ImportRun, ImportRunOutcome, ImportRunRequest, ImportSnapshot,
-    ImportSummary, ModelDue, ModelKind, RevealButton, ReviewAbandonRequest, ReviewAbandoned,
-    ReviewCard, ReviewContinueRequest, ReviewCorrectRequest, ReviewGradeRequest, ReviewNext,
-    ReviewPick, ReviewPrevious, ReviewRevealRequest, ReviewShownRequest, SettingsSetRequest,
-    StatsCardCounts, StatsRequest, StatusOutlook,
+    ImportSummary, ModelDue, ModelKind, Overlay, OverlayWhat, RevealButton, ReviewAbandonRequest,
+    ReviewAbandoned, ReviewCard, ReviewContinueRequest, ReviewCorrectRequest, ReviewGradeRequest,
+    ReviewNext, ReviewPick, ReviewPrevious, ReviewRevealRequest, ReviewShownRequest,
+    SettingsSetRequest, StatsCardCounts, StatsRequest, StatusOutlook,
 };
 use shuhari_app::efficiency_build::{EfficiencyRunner, efficiency_runner_default};
 use shuhari_app::media_scheme::{MEDIA_BASE_URL, MEDIA_BASE_WEBKIT, media_respond};
@@ -371,6 +371,12 @@ fn show_answer_then_grade_writes_one_review_with_the_front_end_times_and_the_app
             answer_shown_ms: 6_500,
             answered_ms: 7_000,
             focus_lapses: vec![lapse(6_600, None)],
+            overlays: vec![Overlay {
+                what: OverlayWhat::CardDetail,
+                opened_ms: 6_700,
+                on_screen_ms: Some(6_750),
+                closed_ms: Some(6_900),
+            }],
         },
     )
     .unwrap();
@@ -408,6 +414,10 @@ fn show_answer_then_grade_writes_one_review_with_the_front_end_times_and_the_app
         (6_600, None)
     );
     let json = payload(event);
+    assert_eq!(
+        json["overlays"],
+        serde_json::json!([{"what": "card-detail", "opened_ms": 6_700, "on_screen_ms": 6_750, "closed_ms": 6_900}])
+    );
     assert_eq!(json["client"]["name"], "shuhari-app");
     assert!(
         json.get("scripted").is_none(),
@@ -457,6 +467,7 @@ fn stuck_then_continue_writes_a_review_without_a_grade_and_a_script_marks_it() {
             answer_shown_ms: 12_100,
             continued_ms: 13_000,
             focus_lapses: Vec::new(),
+            overlays: Vec::new(),
         },
     )
     .unwrap();
@@ -499,6 +510,7 @@ fn undo_shows_the_previous_card_and_corrects_its_grade() {
             answer_shown_ms: 3,
             answered_ms: 4,
             focus_lapses: Vec::new(),
+            overlays: Vec::new(),
         },
     )
     .unwrap();
@@ -536,7 +548,8 @@ fn abandoning_writes_what_the_core_writes_and_closing_abandons_a_card_left_up() 
             &state,
             ReviewAbandonRequest {
                 answer_shown_ms: None,
-                focus_lapses: Vec::new()
+                focus_lapses: Vec::new(),
+                overlays: Vec::new(),
             }
         )
         .unwrap(),
@@ -549,6 +562,7 @@ fn abandoning_writes_what_the_core_writes_and_closing_abandons_a_card_left_up() 
         ReviewAbandonRequest {
             answer_shown_ms: None,
             focus_lapses: vec![lapse(150, Some(160))],
+            overlays: Vec::new(),
         },
     )
     .unwrap()
@@ -558,6 +572,10 @@ fn abandoning_writes_what_the_core_writes_and_closing_abandons_a_card_left_up() 
     }
     let json = payload(events(&state).last().unwrap());
     assert_eq!(json["focus_lapses"][0]["lost_ms"], 150);
+    assert!(
+        json.get("overlays").is_none(),
+        "nothing shown over it, no list: {json}"
+    );
 
     card(commands::review_new(&state).unwrap());
     commands::review_shown(&state, ReviewShownRequest { shown_ms: 200 }).unwrap();
@@ -679,6 +697,7 @@ fn errors_cross_as_reports_with_their_kind_and_code() {
             answer_shown_ms: 1,
             answered_ms: 2,
             focus_lapses: Vec::new(),
+            overlays: Vec::new(),
         },
     ));
     assert_eq!(
@@ -850,6 +869,7 @@ fn nothing_due_says_when_and_counts_new_cards() {
                 answer_shown_ms: 3,
                 answered_ms: 4,
                 focus_lapses: Vec::new(),
+                overlays: Vec::new(),
             },
         )
         .unwrap();
@@ -889,6 +909,7 @@ fn undo_says_what_the_previous_review_recorded_and_follows_its_corrections() {
             answer_shown_ms: 3,
             continued_ms: 4,
             focus_lapses: Vec::new(),
+            overlays: Vec::new(),
         },
     )
     .unwrap();
@@ -994,6 +1015,7 @@ fn two_review_steps_at_once_never_interleave() {
                         answer_shown_ms: 3,
                         answered_ms: 4,
                         focus_lapses: Vec::new(),
+                        overlays: Vec::new(),
                     },
                 )
             })
@@ -1040,6 +1062,7 @@ fn a_grade_carries_its_guess_mark_and_undo_can_change_the_mark_alone() {
             answer_shown_ms: 3,
             answered_ms: 4,
             focus_lapses: Vec::new(),
+            overlays: Vec::new(),
         },
     )
     .unwrap();
@@ -1101,6 +1124,7 @@ fn a_stuck_press_cannot_be_marked_a_guess_until_it_is_graded() {
             answer_shown_ms: 3,
             continued_ms: 4,
             focus_lapses: Vec::new(),
+            overlays: Vec::new(),
         },
     )
     .unwrap();
@@ -1247,6 +1271,7 @@ fn grade_up(state: &AppState, grade: u8) {
             answer_shown_ms: 3,
             answered_ms: 4,
             focus_lapses: Vec::new(),
+            overlays: Vec::new(),
         },
     )
     .unwrap();
@@ -1410,6 +1435,7 @@ fn a_new_card_can_be_asked_for_while_the_day_s_target_holds_new_cards_back() {
             answer_shown_ms: 3,
             answered_ms: 4,
             focus_lapses: Vec::new(),
+            overlays: Vec::new(),
         },
     )
     .unwrap();

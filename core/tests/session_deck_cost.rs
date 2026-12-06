@@ -27,7 +27,9 @@ fn answer(scene: &SessionScene, session: &mut Session, grade: Grade, think_ms: i
     session
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
-    let written = session.review_grade(grade, false, 3, 4, vec![]).unwrap();
+    let written = session
+        .review_grade(grade, false, 3, 4, vec![], Vec::new())
+        .unwrap();
     assert_eq!(written.refresh_problem, None);
 }
 

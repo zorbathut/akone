@@ -1567,7 +1567,14 @@ fn early_sitting_review(
         )
         .unwrap();
     session
-        .review_grade(grade, false, 1_800_000_101_200, 1_800_000_102_000, vec![])
+        .review_grade(
+            grade,
+            false,
+            1_800_000_101_200,
+            1_800_000_102_000,
+            vec![],
+            Vec::new(),
+        )
         .unwrap();
     card.scheduler.pick_reason.clone().unwrap()
 }
@@ -1701,7 +1708,14 @@ fn minimum_sitting_review(
         )
         .unwrap();
     session
-        .review_grade(grade, false, 1_800_000_101_200, 1_800_000_102_000, vec![])
+        .review_grade(
+            grade,
+            false,
+            1_800_000_101_200,
+            1_800_000_102_000,
+            vec![],
+            Vec::new(),
+        )
         .unwrap();
     scene.clock.advance(2_000);
     *card

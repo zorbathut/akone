@@ -530,7 +530,10 @@ fn merged_anki_and_shuhari_histories_match_the_rule_applied_by_hand() {
         session.review_reveal(button, 2, vec![]).unwrap();
         let written = if stuck {
             // A stuck review is timed by the press, though written when the user moves on.
-            let event = session.review_continue(3, 4, vec![]).unwrap().event;
+            let event = session
+                .review_continue(3, 4, vec![], Vec::new())
+                .unwrap()
+                .event;
             answered.push((
                 event.event_id.clone(),
                 event.seq,
@@ -541,7 +544,7 @@ fn merged_anki_and_shuhari_histories_match_the_rule_applied_by_hand() {
         } else {
             let received_ms = scene.clock.peek();
             let event = session
-                .review_grade(Grade::Hard, false, 3, 4, vec![])
+                .review_grade(Grade::Hard, false, 3, 4, vec![], Vec::new())
                 .unwrap()
                 .event;
             answered.push((

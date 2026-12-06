@@ -16,6 +16,7 @@
 //! - `tests/fixtures/store-v1-session13/` was written by `store_fixture_v1_session13_write` below, by the version that states the cards left unfinished beside the indicator's level (`unfinished_cards`, `unfinished_minutes`) and never writes `finishing` in its place: settings with no new cards by themselves; the learned card due, reviewed at a good time with none left unfinished, and failed; a new card asked for while its lapse return waits, below a good time with none left unfinished, and failed; a second new card asked for while the first waits out its re-show gap, below a good time with one left unfinished, and passed; past the lapse return's wait, the returning cards, each passed at a good time with cards left unfinished beside it: the first new card's re-show and the second's confirmation with three (the return and both new cards in their first day), then the return with two.
 //! - `tests/fixtures/store-v1-session14/` was written by `store_fixture_v1_session14_write` below, by the version that takes a card to be of the guessable kind only when its answer is common in its home deck, and whose records name the rule (`guessable`): the wide deck of 40 learned cards, all passed on first sight in Anki, the first 20 answering alike; settings with no new cards by themselves, the efficiency table built (it lives in the index, which a fixture does not keep); every card due passed; hours later, one sitting of cards not yet due: the cards with an answer of their own, each early, the third up while a second import edits two answers (one alike card given its own, one card of its own given the common answer); then on until a card of the guessable kind is picked.
 //! - `tests/fixtures/store-v1-session15/` was written by `store_fixture_v1_session15_write` below, by the version whose intake charges each new card its home deck's own first-day figure, worked out from the log, and whose records say what it charged (`intake_cost`): the deck-cost collection's two decks handed over, the Turkish deck's cards learned in seconds and the dear deck's in minutes; settings with no new cards by themselves, every card due passed; a day later, a target of one minute; the scheduler's own pick, a Turkish new card, while the dear deck's new cards, first in order, wait; it passed; a dear new card asked for, failed after fifty seconds, so that its deck's figure rises at once; its re-show passed.
+//! - `tests/fixtures/store-v1-session16/` was written by `store_fixture_v1_session16_write` below, by the version that records what was shown over a card's answer (`overlays`: the card in full, Browse's detail): the learned card graded with the detail opened over its answer, on screen and closed; a new card failed with the detail opened and closed before it was on screen, then opened again, on screen and closed; another new card's stuck press taken down with the detail still open; the failed card's re-show taken down after Show answer with the detail opened, on screen and closed.
 //!
 //! A writer function is kept only as a record of how its fixture was made. The checked-in fixture is the truth: a writer run by a later version writes something different (other APIs, other fields), so it is never rerun to "update" a fixture, and it is not expected to reproduce one.
 
@@ -350,6 +351,7 @@ fn store_fixture_v1_session2_write() {
             1_800_000_101_200,
             1_800_000_102_000,
             vec![],
+            Vec::new(),
         )
         .unwrap()
         .event;
@@ -359,7 +361,7 @@ fn store_fixture_v1_session2_write() {
         .review_reveal(EventRevealButton::Stuck, 1_800_000_104_000, vec![])
         .unwrap();
     session
-        .review_continue(1_800_000_104_300, 1_800_000_106_000, vec![])
+        .review_continue(1_800_000_104_300, 1_800_000_106_000, vec![], Vec::new())
         .unwrap();
     session.review_new().unwrap();
     session.review_shown(1_800_000_107_000).unwrap();
@@ -367,7 +369,7 @@ fn store_fixture_v1_session2_write() {
         .review_reveal(EventRevealButton::Show, 1_800_000_108_000, vec![])
         .unwrap();
     session
-        .review_abandon(Some(1_800_000_108_200), vec![])
+        .review_abandon(Some(1_800_000_108_200), vec![], Vec::new())
         .unwrap();
     session
         .review_correct(&graded.event_id, Some(Grade::Easy), None)
@@ -512,6 +514,7 @@ fn store_fixture_v1_session3_write() {
             1_800_000_101_200,
             1_800_000_102_000,
             vec![],
+            Vec::new(),
         )
         .unwrap();
     let sample = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -724,7 +727,14 @@ fn store_fixture_v1_session4_write() {
             .review_reveal(EventRevealButton::Show, 1_800_000_101_000, vec![])
             .unwrap();
         let written = session
-            .review_grade(grade, guessed, 1_800_000_101_200, 1_800_000_102_000, vec![])
+            .review_grade(
+                grade,
+                guessed,
+                1_800_000_101_200,
+                1_800_000_102_000,
+                vec![],
+                Vec::new(),
+            )
             .unwrap()
             .event;
         (card.card_id, written.event_id)
@@ -912,7 +922,14 @@ fn store_fixture_v1_session5_write() {
             .review_reveal(EventRevealButton::Show, 1_800_000_101_000, vec![])
             .unwrap();
         session
-            .review_grade(grade, false, 1_800_000_101_200, 1_800_000_102_000, vec![])
+            .review_grade(
+                grade,
+                false,
+                1_800_000_101_200,
+                1_800_000_102_000,
+                vec![],
+                Vec::new(),
+            )
             .unwrap()
             .event
     };
@@ -937,7 +954,7 @@ fn store_fixture_v1_session5_write() {
         shuhari_core::event::card_id_anki(REVIEW_CARD_NEW_EARLY)
     );
     session.review_shown(1_800_000_103_000).unwrap();
-    session.review_abandon(None, vec![]).unwrap();
+    session.review_abandon(None, vec![], Vec::new()).unwrap();
     presented(session.review_next().unwrap());
     grade(&mut session, Grade::Good);
     scene.clock.advance(60_000);
@@ -1220,7 +1237,14 @@ fn store_fixture_v1_session6_write() {
             .review_reveal(EventRevealButton::Show, 1_800_000_101_000, vec![])
             .unwrap();
         let written = session
-            .review_grade(grade, false, 1_800_000_101_200, 1_800_000_102_000, vec![])
+            .review_grade(
+                grade,
+                false,
+                1_800_000_101_200,
+                1_800_000_102_000,
+                vec![],
+                Vec::new(),
+            )
             .unwrap()
             .event;
         let EventBody::Review(review) = written.body().unwrap() else {
@@ -1318,7 +1342,14 @@ fn store_fixture_v1_session6_write() {
             .review_reveal(EventRevealButton::Show, 1_800_000_101_000, vec![])
             .unwrap();
         session
-            .review_grade(grade, false, 1_800_000_101_200, 1_800_000_102_000, vec![])
+            .review_grade(
+                grade,
+                false,
+                1_800_000_101_200,
+                1_800_000_102_000,
+                vec![],
+                Vec::new(),
+            )
             .unwrap();
         follow_ups.push(reason);
     }
@@ -1555,7 +1586,14 @@ fn store_fixture_v1_session7_write() {
             .review_reveal(EventRevealButton::Show, 1_800_000_101_000, vec![])
             .unwrap();
         session
-            .review_grade(grade, false, 1_800_000_101_200, 1_800_000_102_000, vec![])
+            .review_grade(
+                grade,
+                false,
+                1_800_000_101_200,
+                1_800_000_102_000,
+                vec![],
+                Vec::new(),
+            )
             .unwrap();
     };
     let next = session.review_next().unwrap();
@@ -1587,7 +1625,7 @@ fn store_fixture_v1_session7_write() {
         )
     );
     session.review_shown(1_800_000_200_000).unwrap();
-    session.review_abandon(None, vec![]).unwrap();
+    session.review_abandon(None, vec![], Vec::new()).unwrap();
     let store = session.into_store();
     let mut exported = Vec::new();
     event_export_jsonl(&store.events().unwrap(), &mut exported).unwrap();
@@ -1753,6 +1791,7 @@ fn store_fixture_v1_session8_write() {
                 1_800_000_101_200,
                 1_800_000_102_000,
                 vec![],
+                Vec::new(),
             )
             .unwrap();
     };
@@ -1920,7 +1959,14 @@ fn store_fixture_v1_session9_write() {
             .review_reveal(EventRevealButton::Show, 1_800_000_101_000, vec![])
             .unwrap();
         session
-            .review_grade(grade, false, 1_800_000_101_200, 1_800_000_102_000, vec![])
+            .review_grade(
+                grade,
+                false,
+                1_800_000_101_200,
+                1_800_000_102_000,
+                vec![],
+                Vec::new(),
+            )
             .unwrap();
     };
     for index in 0..13 {
@@ -2498,7 +2544,7 @@ fn store_fixture_v1_session12_write() {
             .review_reveal(EventRevealButton::Show, 2, Vec::new())
             .unwrap();
         session
-            .review_grade(grade, false, 3, 4, Vec::new())
+            .review_grade(grade, false, 3, 4, Vec::new(), Vec::new())
             .unwrap();
         scene.clock.advance(86_400_000);
     }
@@ -2647,7 +2693,14 @@ fn store_fixture_v1_session13_write() {
             .unwrap();
         scene.clock.advance(3_000);
         session
-            .review_grade(grade, false, 1_800_000_101_200, 1_800_000_102_000, vec![])
+            .review_grade(
+                grade,
+                false,
+                1_800_000_101_200,
+                1_800_000_102_000,
+                vec![],
+                Vec::new(),
+            )
             .unwrap();
         scene.clock.advance(20_000);
     };
@@ -2867,6 +2920,7 @@ fn store_fixture_v1_session14_write() {
                 1_800_000_101_200,
                 1_800_000_102_000,
                 vec![],
+                Vec::new(),
             )
             .unwrap();
     };
@@ -3078,7 +3132,9 @@ fn store_fixture_v1_session15_write() {
         session
             .review_reveal(EventRevealButton::Show, 2, vec![])
             .unwrap();
-        session.review_grade(grade, false, 3, 4, vec![]).unwrap();
+        session
+            .review_grade(grade, false, 3, 4, vec![], Vec::new())
+            .unwrap();
     };
     // No new cards by themselves while every card due is passed as easy, a day at a time, until a day on none is due and the study has left the window.
     target(&mut session, 0.0);
@@ -3127,6 +3183,223 @@ fn store_fixture_v1_session15_write() {
     let store = session.into_store();
     let mut exported = Vec::new();
     event_export_jsonl(&store.events().unwrap(), &mut exported).unwrap();
+    drop(store);
+    let paths = StorePaths::new(&scene.scene.data);
+    let data_out = out.join("data");
+    std::fs::create_dir_all(&data_out).unwrap();
+    std::fs::copy(&paths.log, data_out.join("shuhari.db")).unwrap();
+    // This collection has no media folder, so the store has no media.
+    for dir in ["snapshots", "media-manifests"] {
+        copy_dir(&scene.scene.data.join(dir), &data_out.join(dir));
+    }
+    assert!(!scene.scene.data.join("media").exists());
+    std::fs::write(out.join("events.jsonl"), exported).unwrap();
+}
+
+fn fixture16_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/store-v1-session16")
+}
+
+/// The overlays of the sixteenth fixture's events as its writer made them: each event's kind, card and its overlays' times (opened, on screen, closed).
+type Fixture16Overlays = Vec<(String, String, Vec<(i64, Option<i64>, Option<i64>)>)>;
+
+fn fixture16_overlays(events: &[shuhari_core::store_event::EventRecord]) -> Fixture16Overlays {
+    use shuhari_core::event::EventOverlayWhat;
+    events
+        .iter()
+        .filter_map(|event| {
+            let (card_id, overlays) = match event.body().unwrap() {
+                EventBody::Review(review) => (review.card_id, review.overlays),
+                EventBody::ReviewAbandoned(abandoned) => (abandoned.card_id, abandoned.overlays),
+                _ => return None,
+            };
+            let times = overlays
+                .iter()
+                .map(|overlay| {
+                    assert_eq!(overlay.what, EventOverlayWhat::CardDetail);
+                    assert!(overlay.extra.is_empty());
+                    (overlay.opened_ms, overlay.on_screen_ms, overlay.closed_ms)
+                })
+                .collect();
+            Some((event.kind.clone(), card_id, times))
+        })
+        .collect()
+}
+
+fn fixture16_overlays_expected() -> Fixture16Overlays {
+    use shuhari_core::event::card_id_anki;
+    use support::REVIEW_CARD_NEW_LATE;
+    let at = |ms: i64| FIXTURE16_FRONT_MS + ms;
+    vec![
+        (
+            "review".to_string(),
+            card_id_anki(REVIEW_CARD_LEARNED),
+            vec![(at(1_500), Some(at(1_520)), Some(at(4_000)))],
+        ),
+        (
+            "review".to_string(),
+            card_id_anki(REVIEW_CARD_NEW_EARLY),
+            vec![
+                (at(1_500), None, Some(at(1_510))),
+                (at(1_600), Some(at(1_650)), Some(at(3_000))),
+            ],
+        ),
+        (
+            "review".to_string(),
+            card_id_anki(REVIEW_CARD_NEW_LATE),
+            vec![(at(1_500), Some(at(1_530)), None)],
+        ),
+        (
+            "review-abandoned".to_string(),
+            card_id_anki(REVIEW_CARD_NEW_EARLY),
+            vec![(at(1_500), Some(at(1_540)), Some(at(2_500)))],
+        ),
+    ]
+}
+
+/// The front end's clock at each card's question shown in the sixteenth fixture.
+const FIXTURE16_FRONT_MS: i64 = 1_800_000_100_000;
+
+#[test]
+fn store_fixture_v1_session16_loads() {
+    let root = tempfile::tempdir().unwrap();
+    let data = root.path().join("data");
+    copy_dir(&fixture16_dir().join("data"), &data);
+    let store = store_open_mode(&data, StoreOpenMode::Existing).expect("the fixture loads");
+    let events = store.events().unwrap();
+    for event in &events {
+        match event.body().unwrap() {
+            EventBody::Review(review) => assert!(review.extra.is_empty()),
+            EventBody::ReviewAbandoned(abandoned) => assert!(abandoned.extra.is_empty()),
+            _ => {}
+        }
+    }
+    assert_eq!(fixture16_overlays(&events), fixture16_overlays_expected());
+    let mut exported = Vec::new();
+    event_export_jsonl(&events, &mut exported).unwrap();
+    let expected = std::fs::read_to_string(fixture16_dir().join("events.jsonl")).unwrap();
+    assert_eq!(String::from_utf8(exported).unwrap(), expected);
+    let mut session = Session::new(store, MediaBase::new(SESSION_MEDIA_BASE).unwrap());
+    let status = session.status().unwrap();
+    assert!(
+        status.events_unreadable.is_empty()
+            && status.notices.is_empty()
+            && status.settings_unusable.is_empty()
+    );
+    assert_eq!(session.live_verify().unwrap(), Vec::<String>::new());
+    session.review_next().unwrap();
+}
+
+/// Wrote the sixteenth fixture, once, by hand (`SHUHARI_FIXTURE_OUT=<dir> cargo test -p shuhari-core --test store_fixture_session -- --ignored store_fixture_v1_session16_write`). Kept as a record of how it was made (see the module documentation).
+#[test]
+#[ignore]
+fn store_fixture_v1_session16_write() {
+    use shuhari_core::event::{EventOverlay, EventOverlayWhat, card_id_anki};
+    use support::REVIEW_CARD_NEW_LATE;
+    let out = PathBuf::from(
+        std::env::var("SHUHARI_FIXTURE_OUT")
+            .expect("set SHUHARI_FIXTURE_OUT to an empty directory"),
+    );
+    assert!(
+        dir_names(&out).is_empty(),
+        "SHUHARI_FIXTURE_OUT must be empty or absent"
+    );
+    let scene = SessionScene::new();
+    let mut session = scene.session();
+    let at = |ms: i64| FIXTURE16_FRONT_MS + ms;
+    let detail = |opened: i64, on_screen: Option<i64>, closed: Option<i64>| EventOverlay {
+        what: EventOverlayWhat::CardDetail,
+        opened_ms: at(opened),
+        on_screen_ms: on_screen.map(at),
+        closed_ms: closed.map(at),
+        extra: Default::default(),
+    };
+    // Each card: its question shown, its answer revealed and on screen a second later.
+    let up = |session: &mut Session, next: SessionNext, card_id: i64, button: EventRevealButton| {
+        let SessionNext::Presented(card) = next else {
+            panic!("a card is up: {next:?}")
+        };
+        assert_eq!(card.card_id, card_id_anki(card_id));
+        session.review_shown(at(0)).unwrap();
+        scene.clock.advance(1_000);
+        session.review_reveal(button, at(1_000), vec![]).unwrap();
+        scene.clock.advance(3_000);
+    };
+    let next = session.review_next().unwrap();
+    up(
+        &mut session,
+        next,
+        REVIEW_CARD_LEARNED,
+        EventRevealButton::Show,
+    );
+    session
+        .review_grade(
+            Grade::Good,
+            false,
+            at(1_100),
+            at(5_000),
+            vec![],
+            vec![detail(1_500, Some(1_520), Some(4_000))],
+        )
+        .unwrap();
+    let next = session.review_new().unwrap();
+    up(
+        &mut session,
+        next,
+        REVIEW_CARD_NEW_EARLY,
+        EventRevealButton::Show,
+    );
+    session
+        .review_grade(
+            Grade::Again,
+            false,
+            at(1_100),
+            at(4_000),
+            vec![],
+            vec![
+                detail(1_500, None, Some(1_510)),
+                detail(1_600, Some(1_650), Some(3_000)),
+            ],
+        )
+        .unwrap();
+    let next = session.review_new().unwrap();
+    up(
+        &mut session,
+        next,
+        REVIEW_CARD_NEW_LATE,
+        EventRevealButton::Stuck,
+    );
+    session
+        .review_abandon(
+            Some(at(1_100)),
+            vec![],
+            vec![detail(1_500, Some(1_530), None)],
+        )
+        .unwrap()
+        .unwrap();
+    // The failed card's re-show, once its gap has passed.
+    scene.clock.advance(10 * 60_000);
+    let next = session.review_next().unwrap();
+    up(
+        &mut session,
+        next,
+        REVIEW_CARD_NEW_EARLY,
+        EventRevealButton::Show,
+    );
+    session
+        .review_abandon(
+            Some(at(1_100)),
+            vec![],
+            vec![detail(1_500, Some(1_540), Some(2_500))],
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(session.live_verify().unwrap(), Vec::<String>::new());
+    let store = session.into_store();
+    let events = store.events().unwrap();
+    assert_eq!(fixture16_overlays(&events), fixture16_overlays_expected());
+    let mut exported = Vec::new();
+    event_export_jsonl(&events, &mut exported).unwrap();
     drop(store);
     let paths = StorePaths::new(&scene.scene.data);
     let data_out = out.join("data");

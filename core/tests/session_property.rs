@@ -7,12 +7,13 @@ use std::num::NonZeroUsize;
 
 use shuhari_core::efficiency::EfficiencyRecipe;
 use shuhari_core::event::{
-    EventBody, EventFocusLapse, EventLearningConfirm, EventRevealButton, EventSchedulerReason,
+    EventBody, EventFocusLapse, EventLearningConfirm, EventOverlay, EventOverlayWhat,
+    EventRevealButton, EventSchedulerReason,
 };
 use shuhari_core::history::Grade;
 use shuhari_core::indicator::IndicatorMinimum;
 use shuhari_core::scheduler::{SchedulerAsk, SchedulerWait};
-use shuhari_core::session::{Session, SessionNext};
+use shuhari_core::session::{Session, SessionNext, SessionPhase};
 use shuhari_core::settings::SettingsChange;
 use shuhari_core::{Error, ErrorUser};
 use support::{
@@ -46,6 +47,24 @@ fn lapses(rng: &mut Rng) -> Vec<EventFocusLapse> {
             lost_ms: index as i64,
             regained_ms: (rng.below(2) == 0).then_some(index as i64 + 1),
             extra: Default::default(),
+        })
+        .collect()
+}
+
+/// Sometimes something shown over the answer: closed ones, one after another, and with `open_last`, maybe a last one still open.
+fn overlays(rng: &mut Rng, open_last: bool) -> Vec<EventOverlay> {
+    let count = if rng.below(3) == 0 { rng.below(3) } else { 0 };
+    (0..count)
+        .map(|index| {
+            let opened_ms = 6 + 10 * index as i64;
+            let open = open_last && index + 1 == count && rng.below(2) == 0;
+            EventOverlay {
+                what: EventOverlayWhat::CardDetail,
+                opened_ms,
+                on_screen_ms: (rng.below(2) == 0).then_some(opened_ms + 1),
+                closed_ms: (!open).then_some(opened_ms + 5),
+                extra: Default::default(),
+            }
         })
         .collect()
 }
@@ -156,7 +175,7 @@ fn run(
                 .review_reveal(EventRevealButton::Show, 2, Vec::new())
                 .unwrap();
             session
-                .review_grade(grade, false, 3, 4, Vec::new())
+                .review_grade(grade, false, 3, 4, Vec::new(), Vec::new())
                 .unwrap();
         };
         while let SessionNext::Presented(card) = session.review_next().unwrap() {
@@ -231,16 +250,51 @@ fn run(
                 &label,
             ),
             6 => acceptable(
-                session.review_grade(grade(&mut rng), rng.below(2) == 0, 6, 7, lapses(&mut rng)),
+                session.review_grade(
+                    grade(&mut rng),
+                    rng.below(2) == 0,
+                    6,
+                    7,
+                    lapses(&mut rng),
+                    overlays(&mut rng, false),
+                ),
                 &label,
             ),
-            7 => acceptable(session.review_continue(6, 7, lapses(&mut rng)), &label),
+            7 => acceptable(
+                session.review_continue(6, 7, lapses(&mut rng), overlays(&mut rng, false)),
+                &label,
+            ),
             8 => {
                 let answer_shown = (rng.below(2) == 0).then_some(6);
-                acceptable(
-                    session.review_abandon(answer_shown, lapses(&mut rng)),
-                    &label,
-                )
+                let shown_over = overlays(&mut rng, true);
+                let phase = session.phase();
+                let outcome =
+                    session.review_abandon(answer_shown, lapses(&mut rng), shown_over.clone());
+                if shown_over.is_empty() {
+                    acceptable(outcome, &label);
+                } else {
+                    // Only over an answer: taken down after Show answer, or written with a stuck press; refused with a question up or nothing.
+                    match phase {
+                        SessionPhase::Revealed | SessionPhase::Stuck => {
+                            let written = outcome
+                                .unwrap_or_else(|error| panic!("{label}: {error:?}"))
+                                .expect("a card was up");
+                            let written_over = match written.event.body().unwrap() {
+                                EventBody::Review(review) => review.overlays,
+                                EventBody::ReviewAbandoned(abandoned) => abandoned.overlays,
+                                other => panic!("{label}: {other:?}"),
+                            };
+                            assert_eq!(written_over, shown_over, "{label}");
+                        }
+                        SessionPhase::Idle | SessionPhase::Presented | SessionPhase::Shown => {
+                            assert!(
+                                matches!(outcome, Err(Error::SessionTransition { .. })),
+                                "{label}: {phase:?} with overlays: {:?}",
+                                outcome.map(|written| written.map(|written| written.event.kind))
+                            );
+                        }
+                    }
+                }
             }
             9 => {
                 let reviews: Vec<String> = session
@@ -364,7 +418,7 @@ fn run(
             // A whole review, from whichever ask, so that cards get learned, lapse and return; with a table, any card left up abandoned first, so that whole reviews are common enough to meet the cards not due.
             _ => {
                 if tabled {
-                    acceptable(session.review_abandon(None, Vec::new()), &label);
+                    acceptable(session.review_abandon(None, Vec::new(), Vec::new()), &label);
                 }
                 let next = match rng.below(3) {
                     0 | 1 => session.review_next(),
@@ -378,7 +432,14 @@ fn run(
                         .review_reveal(EventRevealButton::Show, 2, Vec::new())
                         .unwrap();
                     session
-                        .review_grade(grade(&mut rng), rng.below(4) == 0, 3, 4, Vec::new())
+                        .review_grade(
+                            grade(&mut rng),
+                            rng.below(4) == 0,
+                            3,
+                            4,
+                            Vec::new(),
+                            Vec::new(),
+                        )
                         .unwrap();
                 } else {
                     acceptable(next, &label);
@@ -471,7 +532,10 @@ fn run(
         }
     }
     // Then, past any hold, a few of the scheduler's own picks, so that cards held after their confirmation come back for their follow-ups.
-    acceptable(session.review_abandon(None, Vec::new()), "the end");
+    acceptable(
+        session.review_abandon(None, Vec::new(), Vec::new()),
+        "the end",
+    );
     // To the end of the last hold, however far the clock stepped back since it began.
     let hold_end_ms = session
         .peek(SchedulerAsk::Next, IndicatorMinimum::Setting)
@@ -505,7 +569,7 @@ fn run(
                 .review_reveal(EventRevealButton::Show, 2, Vec::new())
                 .unwrap();
             session
-                .review_grade(grade(&mut rng), false, 3, 4, Vec::new())
+                .review_grade(grade(&mut rng), false, 3, 4, Vec::new(), Vec::new())
                 .unwrap();
         }
         assert_eq!(
@@ -559,7 +623,10 @@ fn run(
         }
     }
     if rebuilt_check {
-        acceptable(fresh.review_abandon(None, Vec::new()), "the check");
+        acceptable(
+            fresh.review_abandon(None, Vec::new(), Vec::new()),
+            "the check",
+        );
         drop(fresh);
         support::records_rebuilt_check(&scene.scene.data, &events, recipe, tables);
     }
@@ -833,13 +900,15 @@ fn two_decks_of_different_speed_keep_figures_apart_that_move_as_first_days_end()
                     };
                     scene.clock.advance(think_ms);
                     if rng.below(10) == 0 {
-                        session.review_abandon(None, Vec::new()).unwrap();
+                        session
+                            .review_abandon(None, Vec::new(), Vec::new())
+                            .unwrap();
                     } else {
                         session
                             .review_reveal(EventRevealButton::Show, 2, Vec::new())
                             .unwrap();
                         let written = session
-                            .review_grade(grade(&mut rng), false, 3, 4, Vec::new())
+                            .review_grade(grade(&mut rng), false, 3, 4, Vec::new(), Vec::new())
                             .unwrap();
                         if rng.below(12) == 0 {
                             session

@@ -84,7 +84,7 @@ fn review(session: &mut Session, grade: Grade) -> String {
         .review_reveal(EventRevealButton::Show, 2, Vec::new())
         .unwrap();
     session
-        .review_grade(grade, false, 3, 4, Vec::new())
+        .review_grade(grade, false, 3, 4, Vec::new(), Vec::new())
         .unwrap();
     card.card_id
 }
@@ -545,7 +545,7 @@ fn under_fifty_cards_both_references_are_the_grid_s_and_at_fifty_the_collection_
         .review_reveal(EventRevealButton::Show, 2, Vec::new())
         .unwrap();
     session
-        .review_grade(Grade::Again, false, 3, 4, Vec::new())
+        .review_grade(Grade::Again, false, 3, 4, Vec::new(), Vec::new())
         .unwrap();
     let indicator = indicator_now(&mut session);
     assert_eq!(reference_kind(&indicator), grid);

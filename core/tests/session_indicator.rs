@@ -48,7 +48,7 @@ fn answer(session: &mut Session, grade: Grade) {
         .review_reveal(EventRevealButton::Show, 2, Vec::new())
         .unwrap();
     session
-        .review_grade(grade, false, 3, 4, Vec::new())
+        .review_grade(grade, false, 3, 4, Vec::new(), Vec::new())
         .unwrap();
 }
 
@@ -129,7 +129,9 @@ fn every_review_and_abandonment_records_what_the_indicator_said_for_the_schedule
     let new = presented(session.review_new().unwrap());
     assert_eq!(new.indicator, indicator_reviewing(&mut session));
     assert_eq!(new.scheduler.indicator.as_ref().unwrap().u, None);
-    session.review_abandon(None, Vec::new()).unwrap();
+    session
+        .review_abandon(None, Vec::new(), Vec::new())
+        .unwrap();
     let events = session.store().events().unwrap();
     let mut records = 0;
     for event in &events {
@@ -171,7 +173,7 @@ fn the_reference_rate_follows_the_model_the_threshold_the_gap_and_the_answer_tim
         .review_reveal(EventRevealButton::Show, 2, Vec::new())
         .unwrap();
     session
-        .review_grade(Grade::Good, false, 3, 4, Vec::new())
+        .review_grade(Grade::Good, false, 3, 4, Vec::new(), Vec::new())
         .unwrap();
     let after = indicator_now(&mut session);
     assert_eq!(after.answer.recalled, 4.0);
@@ -250,7 +252,9 @@ fn a_first_day_in_a_sitting_is_left_unfinished_beside_the_level_and_returning_ca
             Some(rest.minutes())
         )
     );
-    session.review_abandon(None, Vec::new()).unwrap();
+    session
+        .review_abandon(None, Vec::new(), Vec::new())
+        .unwrap();
     // The deck's intake: one card introduced this week, one left.
     let deck = after_failure
         .decks

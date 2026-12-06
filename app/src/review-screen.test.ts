@@ -692,7 +692,7 @@ describe("the review controller", () => {
     s.core.queue("review_next", presented(2));
     await s.controller.key(key("3", 3_000));
     expect(s.core.named("review_grade")).toEqual([
-      { grade: 3, guessed: false, answer_shown_ms: 2_500, answered_ms: 3_000, focus_lapses: [{ lost_ms: 2_700 }] },
+      { grade: 3, guessed: false, answer_shown_ms: 2_500, answered_ms: 3_000, focus_lapses: [{ lost_ms: 2_700 }], overlays: [] },
     ]);
     expect(s.core.calls.at(-1)?.name).toBe("review_next");
     expect(s.controller.view().undoAvailable).toBe(true);
@@ -752,7 +752,7 @@ describe("the review controller", () => {
     expect(s.core.named("review_grade"), "a stuck card is not graded").toEqual([]);
     s.core.queue("review_next", presented(2));
     await s.controller.key(key("Enter", 3_000));
-    expect(s.core.named("review_continue")).toEqual([{ answer_shown_ms: 2_200, continued_ms: 3_000, focus_lapses: [] }]);
+    expect(s.core.named("review_continue")).toEqual([{ answer_shown_ms: 2_200, continued_ms: 3_000, focus_lapses: [], overlays: [] }]);
   });
 
   it("drops a second press while the first one's step is running", async () => {
@@ -778,8 +778,8 @@ describe("the review controller", () => {
     s.core.queue("review_next", presented(2));
     await s.controller.key(key("4", 3_500));
     expect(s.core.named("review_grade")).toEqual([
-      { grade: 4, guessed: false, answer_shown_ms: 2_500, answered_ms: 3_000, focus_lapses: [{ lost_ms: 2_600, regained_ms: 2_650 }] },
-      { grade: 4, guessed: false, answer_shown_ms: 2_500, answered_ms: 3_500, focus_lapses: [{ lost_ms: 2_600, regained_ms: 2_650 }] },
+      { grade: 4, guessed: false, answer_shown_ms: 2_500, answered_ms: 3_000, focus_lapses: [{ lost_ms: 2_600, regained_ms: 2_650 }], overlays: [] },
+      { grade: 4, guessed: false, answer_shown_ms: 2_500, answered_ms: 3_500, focus_lapses: [{ lost_ms: 2_600, regained_ms: 2_650 }], overlays: [] },
     ]);
   });
 
@@ -797,7 +797,7 @@ describe("the review controller", () => {
     expect(s.core.named("review_grade"), "a failed state offers no grade").toHaveLength(1);
     s.core.queue("review_abandon", () => ({ kind: "nothing" }));
     await s.controller.act({ kind: "back" }, 4_000);
-    expect(s.core.named("review_abandon"), "the core's state is unknown, so nothing is claimed about the card").toEqual([{ focus_lapses: [] }]);
+    expect(s.core.named("review_abandon"), "the core's state is unknown, so nothing is claimed about the card").toEqual([{ focus_lapses: [], overlays: [] }]);
     expect(s.left()).toBe(true);
   });
 
@@ -969,7 +969,7 @@ describe("the review controller", () => {
     s.core.queue("review_next", presented(3));
     await s.controller.key(key("4", 5_000));
     expect(s.core.named("review_grade"), "the answer keeps the time it was first shown; the undo view's cover is a lapse").toEqual([
-      { grade: 4, guessed: false, answer_shown_ms: 3_600, answered_ms: 5_000, focus_lapses: [{ lost_ms: 4_100, regained_ms: 4_600 }] },
+      { grade: 4, guessed: false, answer_shown_ms: 3_600, answered_ms: 5_000, focus_lapses: [{ lost_ms: 4_100, regained_ms: 4_600 }], overlays: [] },
     ]);
   });
 
@@ -1024,7 +1024,7 @@ describe("the review controller", () => {
     s.core.queue("review_next", presented(3));
     await s.controller.key(key("4", 5_000));
     expect(s.core.named("review_grade")).toEqual([
-      { grade: 4, guessed: false, answer_shown_ms: 3_600, answered_ms: 5_000, focus_lapses: [{ lost_ms: 4_100, regained_ms: 4_600 }] },
+      { grade: 4, guessed: false, answer_shown_ms: 3_600, answered_ms: 5_000, focus_lapses: [{ lost_ms: 4_100, regained_ms: 4_600 }], overlays: [] },
     ]);
   });
 
@@ -1080,7 +1080,7 @@ describe("the review controller", () => {
     await s.controller.key(key(" ", 2_000));
     await loaded(s, 2_400);
     await s.controller.act({ kind: "back" }, 3_000);
-    expect(s.core.named("review_abandon")).toEqual([{ answer_shown_ms: 2_400, focus_lapses: [] }]);
+    expect(s.core.named("review_abandon")).toEqual([{ answer_shown_ms: 2_400, focus_lapses: [], overlays: [] }]);
     expect(s.left()).toBe(true);
     await s.controller.key(key("3", 3_100));
     expect(s.core.named("review_grade"), "a finished screen does nothing more").toEqual([]);
@@ -1102,7 +1102,7 @@ describe("the review controller", () => {
     const again = s.controller.close();
     await Promise.all([revealing, closing, again]);
     expect(s.core.names()).toEqual(["review_next", "review_shown", "review_reveal", "review_abandon"]);
-    expect(s.core.named("review_abandon")).toEqual([{ answer_shown_ms: undefined, focus_lapses: [{ lost_ms: 1_500 }] }]);
+    expect(s.core.named("review_abandon")).toEqual([{ answer_shown_ms: undefined, focus_lapses: [{ lost_ms: 1_500 }], overlays: [] }]);
     await s.controller.close();
     expect(s.core.named("review_abandon")).toHaveLength(1);
   });
@@ -1116,7 +1116,7 @@ describe("the review controller", () => {
     await s.controller.key(key("u", 4_000));
     await loaded(s, 4_100);
     await s.controller.close();
-    expect(s.core.named("review_abandon")).toEqual([{ answer_shown_ms: undefined, focus_lapses: [{ lost_ms: 4_100 }] }]);
+    expect(s.core.named("review_abandon")).toEqual([{ answer_shown_ms: undefined, focus_lapses: [{ lost_ms: 4_100 }], overlays: [] }]);
   });
 
   it("g marks the grade as a guess before grading, toggles, and grading sends the mark", async () => {
@@ -1139,7 +1139,7 @@ describe("the review controller", () => {
     ).toEqual(["review_next", "review_shown", "review_reveal"]);
     s.core.queue("review_next", presented(2));
     await s.controller.key(key("4", 3_000));
-    expect(s.core.named("review_grade")).toEqual([{ grade: 4, guessed: true, answer_shown_ms: 2_100, answered_ms: 3_000, focus_lapses: [] }]);
+    expect(s.core.named("review_grade")).toEqual([{ grade: 4, guessed: true, answer_shown_ms: 2_100, answered_ms: 3_000, focus_lapses: [], overlays: [] }]);
     // The next card starts unmarked.
     await loaded(s, 3_100);
     s.core.queue("review_reveal", ANSWER);
@@ -1169,7 +1169,7 @@ describe("the review controller", () => {
       "the toggle sends nothing",
     ).toEqual(["review_next", "review_shown", "review_reveal"]);
     await s.controller.key(key("3", 3_000));
-    expect(s.core.named("review_grade")).toEqual([{ grade: 3, guessed: false, answer_shown_ms: 2_100, answered_ms: 3_000, focus_lapses: [] }]);
+    expect(s.core.named("review_grade")).toEqual([{ grade: 3, guessed: false, answer_shown_ms: 2_100, answered_ms: 3_000, focus_lapses: [], overlays: [] }]);
     expect(
       s.core.calls.map((call) => call.name),
       "no next card is asked for",
@@ -1185,7 +1185,7 @@ describe("the review controller", () => {
     await loaded(s, 2_100);
     await s.controller.key(key("l", 2_200));
     await s.controller.key(key(" ", 3_000));
-    expect(s.core.named("review_continue")).toEqual([{ answer_shown_ms: 2_100, continued_ms: 3_000, focus_lapses: [] }]);
+    expect(s.core.named("review_continue")).toEqual([{ answer_shown_ms: 2_100, continued_ms: 3_000, focus_lapses: [], overlays: [] }]);
     expect(s.core.named("review_next")).toHaveLength(1);
     expect(s.left()).toBe(true);
   });
@@ -1302,7 +1302,7 @@ describe("the toggles above the responses", () => {
     s.core.queue("review_new", presented(9, 1));
     await s.controller.key(key("3", 3_000));
     expect(s.core.names()).toEqual(["review_next", "review_shown", "review_reveal", "review_grade", "review_new"]);
-    expect(s.core.named("review_grade")).toEqual([{ grade: 3, guessed: false, answer_shown_ms: 2_100, answered_ms: 3_000, focus_lapses: [] }]);
+    expect(s.core.named("review_grade")).toEqual([{ grade: 3, guessed: false, answer_shown_ms: 2_100, answered_ms: 3_000, focus_lapses: [], overlays: [] }]);
     const next = state(s.controller);
     expect(next.kind === "question" && next.card.card_id).toBe("anki:9");
     expect(afterUp(s.controller)).toBe("next");
@@ -1447,7 +1447,7 @@ describe("the toggles above the responses", () => {
     expect(guessed(s.controller)).toBe(true);
     s.core.queue("review_next", presented(2));
     await s.controller.key(key("4", 3_000));
-    expect(s.core.named("review_grade")).toEqual([{ grade: 4, guessed: true, answer_shown_ms: 2_100, answered_ms: 3_000, focus_lapses: [] }]);
+    expect(s.core.named("review_grade")).toEqual([{ grade: 4, guessed: true, answer_shown_ms: 2_100, answered_ms: 3_000, focus_lapses: [], overlays: [] }]);
   });
 
   it("I'm stuck drops a guess toggled on the question, and the stuck answer shows the toggle disabled", async () => {

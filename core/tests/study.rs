@@ -145,6 +145,28 @@ fn time_the_window_was_unfocused_is_not_study() {
 }
 
 #[test]
+fn time_with_something_shown_over_the_card_is_not_taken_off() {
+    // Twenty of the 40 seconds with the card in full over the answer, ten of them with the window away too: only the lapse comes off.
+    let mut viewed = graded(
+        T0,
+        T0 + 40 * SECOND_MS,
+        0,
+        serde_json::json!([{"lost_ms": T0 + 25 * SECOND_MS, "regained_ms": T0 + 35 * SECOND_MS}]),
+    );
+    viewed["overlays"] = serde_json::json!([{"what": "card-detail", "opened_ms": T0 + 15 * SECOND_MS, "on_screen_ms": T0 + 16 * SECOND_MS, "closed_ms": T0 + 35 * SECOND_MS}]);
+    assert_eq!(active_of(viewed), Some(30 * SECOND_MS));
+    // Taken down with it still open: counted to the end all the same.
+    let abandoned_viewed = serde_json::json!({
+        "card_id": "anki:1", "content": content_json(), "shown_ms": T0, "shown_received_ms": T0,
+        "answer_shown": true, "reveal_ms": T0 + 5 * SECOND_MS, "reveal_received_ms": T0 + 5 * SECOND_MS,
+        "answer_shown_ms": T0 + 5 * SECOND_MS, "abandoned_received_ms": T0 + 50 * SECOND_MS, "focus_lapses": [],
+        "overlays": [{"what": "card-detail", "opened_ms": T0 + 10 * SECOND_MS}], "scheduler": scheduler_json()
+    });
+    let showing = StudyShowing::of_abandoned(&abandoned(abandoned_viewed, 2)).unwrap();
+    assert_eq!(showing.active_ms, 50 * SECOND_MS);
+}
+
+#[test]
 fn stuck_presses_and_abandoned_showings_count_and_scripted_ones_do_not() {
     let mut stuck = graded(T0, T0 + 20 * SECOND_MS, 0, serde_json::json!([]));
     for field in ["answered_ms", "answered_received_ms", "grade", "guessed"] {

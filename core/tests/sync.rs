@@ -71,7 +71,7 @@ fn review(device: &mut SyncDevice, grade: Grade) -> (EventRecord, String) {
         .unwrap();
     let event = device
         .session
-        .review_grade(grade, false, 3, 4, vec![])
+        .review_grade(grade, false, 3, 4, vec![], Vec::new())
         .unwrap()
         .event;
     (event, card.card_id)
@@ -343,7 +343,10 @@ fn a_clock_a_year_ahead_puts_what_it_wrote_then_last_on_every_store_until_real_t
             status.cards_excluded
         );
         assert!(device.session.review_next().is_ok());
-        device.session.review_abandon(None, vec![]).unwrap();
+        device
+            .session
+            .review_abandon(None, vec![], Vec::new())
+            .unwrap();
     }
     // Once real time passes it, a change takes effect again.
     a.clock.set(now_ms + 366 * DAY_MS);
@@ -920,7 +923,7 @@ fn merging_is_refused_while_a_card_is_up() {
         Err(shuhari_core::Error::SessionTransition { .. })
     ));
     assert_eq!(b.session.store().events().unwrap(), events);
-    b.session.review_abandon(None, vec![]).unwrap();
+    b.session.review_abandon(None, vec![], Vec::new()).unwrap();
     assert!(
         b.session
             .events_merge(&batch, &[], &mailbox.id, mailbox.count() as i64)
@@ -978,7 +981,7 @@ fn an_import_arriving_by_merge_is_applied_by_the_index() {
         b.session.review_next().unwrap(),
         SessionNext::Presented(_)
     ));
-    b.session.review_abandon(None, vec![]).unwrap();
+    b.session.review_abandon(None, vec![], Vec::new()).unwrap();
 }
 
 /// An import is merged only once the store holds the files it names: a batch bringing one before its snapshot is refused whole, and taken once the snapshot is there.

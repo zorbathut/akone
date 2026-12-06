@@ -129,7 +129,7 @@ fn card_browse_measure() {
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
     session
-        .review_grade(Grade::Good, false, 3, 4, vec![])
+        .review_grade(Grade::Good, false, 3, 4, vec![], Vec::new())
         .unwrap();
     let (after_review_ms, _) = search(&mut session, "söz");
     let start = Instant::now();
@@ -170,7 +170,7 @@ fn card_browse_measure() {
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
     session
-        .review_grade(Grade::Good, false, 3, 4, vec![])
+        .review_grade(Grade::Good, false, 3, 4, vec![], Vec::new())
         .unwrap();
     let start = Instant::now();
     session.stats(StatsScope::Collection, &calendar).unwrap();

@@ -1335,6 +1335,27 @@ pub struct FocusLapse {
     pub regained_ms: Option<i64>,
 }
 
+/// What was shown over a card's answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum OverlayWhat {
+    /// The card in full, as Browse shows it.
+    CardDetail,
+}
+
+/// Something shown over the card's answer, front-end clock: `on_screen_ms` absent when it closed before what it shows was on screen, `closed_ms` when it was still open as the card was taken down.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(optional_fields)]
+pub struct Overlay {
+    pub what: OverlayWhat,
+    pub opened_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_screen_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed_ms: Option<i64>,
+}
+
 /// "Show answer" (an unaided attempt) or "I'm stuck".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
@@ -1463,6 +1484,8 @@ pub struct ReviewGradeRequest {
     /// Whether the user marked the grade as a guess.
     pub guessed: bool,
     pub focus_lapses: Vec<FocusLapse>,
+    /// What was shown over the answer.
+    pub overlays: Vec<Overlay>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
@@ -1472,6 +1495,7 @@ pub struct ReviewContinueRequest {
     /// When the user moved on, Unix ms.
     pub continued_ms: i64,
     pub focus_lapses: Vec<FocusLapse>,
+    pub overlays: Vec<Overlay>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
@@ -1482,6 +1506,8 @@ pub struct ReviewAbandonRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer_shown_ms: Option<i64>,
     pub focus_lapses: Vec<FocusLapse>,
+    /// What was shown over the answer, the last perhaps still open.
+    pub overlays: Vec<Overlay>,
 }
 
 /// What abandoning wrote: a `review-abandoned` (or, after a stuck press, the stuck review), or nothing when no card was up.

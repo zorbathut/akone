@@ -29,7 +29,7 @@ fn answer(session: &mut Session) {
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
     session
-        .review_grade(Grade::Good, false, 3, 4, vec![])
+        .review_grade(Grade::Good, false, 3, 4, vec![], Vec::new())
         .unwrap();
 }
 

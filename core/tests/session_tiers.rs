@@ -37,7 +37,7 @@ fn answer(session: &mut Session, grade: Grade) {
         .review_reveal(EventRevealButton::Show, 2, Vec::new())
         .unwrap();
     session
-        .review_grade(grade, false, 3, 4, Vec::new())
+        .review_grade(grade, false, 3, 4, Vec::new(), Vec::new())
         .unwrap();
 }
 

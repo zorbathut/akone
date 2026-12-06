@@ -938,6 +938,7 @@ fn review(scene: &SessionScene, session: &mut Session, new: bool, grade: Grade) 
             scene.clock.peek(),
             scene.clock.peek() + 500,
             vec![],
+            Vec::new(),
         )
         .unwrap();
     card.card_id

@@ -59,7 +59,7 @@ fn scene_reviewed() -> SessionScene {
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
     session
-        .review_grade(Grade::Good, false, 3, 4, vec![])
+        .review_grade(Grade::Good, false, 3, 4, vec![], Vec::new())
         .unwrap();
     scene
 }
@@ -86,7 +86,7 @@ fn still_works(scene: &SessionScene, check: impl FnOnce(&shuhari_core::session::
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
     session
-        .review_grade(Grade::Good, false, 3, 4, vec![])
+        .review_grade(Grade::Good, false, 3, 4, vec![], Vec::new())
         .expect("reviewing");
     assert_eq!(session.live_verify().unwrap(), Vec::<String>::new());
     drop(session);

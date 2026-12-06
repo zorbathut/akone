@@ -4008,6 +4008,7 @@ fn review_once_run(
                 answer_shown_ms,
                 clock.now().time_ms,
                 Vec::new(),
+                Vec::new(),
             )?);
         }
         Some(grade) => {
@@ -4018,6 +4019,7 @@ fn review_once_run(
                 guessed,
                 answer_shown_ms,
                 clock.now().time_ms,
+                Vec::new(),
                 Vec::new(),
             )?);
         }

@@ -52,15 +52,15 @@ use crate::event::{
     EVENT_CANDIDATES_TIER_MAX, EVENT_INTAKE_DECKS_MAX, EVENT_NEW_NEXT_MAX, EventAssignmentArm,
     EventAssignmentExperiment, EventCardContent, EventEfficiencyReference, EventFocusLapse,
     EventImport, EventIndicatorLevel, EventIndicatorMinimum, EventIndicatorReference,
-    EventLearningConfirm, EventModelFit, EventModelFitKept, EventModelSource, EventPayload,
-    EventResponseMode, EventRevealButton, EventReview, EventReviewAbandoned, EventReviewCorrection,
-    EventSchedulerAnomaly, EventSchedulerAnomalyKind, EventSchedulerAssignment,
-    EventSchedulerCandidate, EventSchedulerDueOrder, EventSchedulerEfficiency,
-    EventSchedulerExcluded, EventSchedulerGuessable, EventSchedulerIndicator,
-    EventSchedulerIntakeCost, EventSchedulerIntakeCostRule, EventSchedulerIntakeDeck,
-    EventSchedulerIntakeStudy, EventSchedulerNewCard, EventSchedulerOfferedCounts,
-    EventSchedulerPick, EventSchedulerReason, EventSchedulerRecord, card_id_anki,
-    card_id_anki_parse,
+    EventLearningConfirm, EventModelFit, EventModelFitKept, EventModelSource, EventOverlay,
+    EventPayload, EventResponseMode, EventRevealButton, EventReview, EventReviewAbandoned,
+    EventReviewCorrection, EventSchedulerAnomaly, EventSchedulerAnomalyKind,
+    EventSchedulerAssignment, EventSchedulerCandidate, EventSchedulerDueOrder,
+    EventSchedulerEfficiency, EventSchedulerExcluded, EventSchedulerGuessable,
+    EventSchedulerIndicator, EventSchedulerIntakeCost, EventSchedulerIntakeCostRule,
+    EventSchedulerIntakeDeck, EventSchedulerIntakeStudy, EventSchedulerNewCard,
+    EventSchedulerOfferedCounts, EventSchedulerPick, EventSchedulerReason, EventSchedulerRecord,
+    card_id_anki, card_id_anki_parse,
 };
 use crate::event_ledger::{
     EventLater, EventLedger, EventNotInForce, EventOrder, LedgerEntry, LedgerUnreadable,
@@ -3315,7 +3315,7 @@ impl Session {
         })
     }
 
-    /// The revealed card was graded at `answered_ms`, marked as a guess or not; its answer frame had loaded at `answer_shown_ms`.
+    /// The revealed card was graded at `answered_ms`, marked as a guess or not; its answer frame had loaded at `answer_shown_ms`. `overlays` is what was shown over its answer.
     pub fn review_grade(
         &mut self,
         grade: Grade,
@@ -3323,6 +3323,7 @@ impl Session {
         answer_shown_ms: i64,
         answered_ms: i64,
         focus_lapses: Vec<EventFocusLapse>,
+        overlays: Vec<EventOverlay>,
     ) -> Result<SessionWritten, Error> {
         if self.phase() != SessionPhase::Revealed {
             return Err(self.transition_error("review_grade"));
@@ -3331,6 +3332,7 @@ impl Session {
         self.review_write(
             EventRevealButton::Show,
             focus_lapses,
+            overlays,
             ReviewEnd {
                 answer_shown_ms: Some(answer_shown_ms),
                 answered: Some(ReviewAnswered {
@@ -3350,6 +3352,7 @@ impl Session {
         answer_shown_ms: i64,
         continued_ms: i64,
         focus_lapses: Vec<EventFocusLapse>,
+        overlays: Vec<EventOverlay>,
     ) -> Result<SessionWritten, Error> {
         if self.phase() != SessionPhase::Stuck {
             return Err(self.transition_error("review_continue"));
@@ -3358,6 +3361,7 @@ impl Session {
         self.review_write(
             EventRevealButton::Stuck,
             focus_lapses,
+            overlays,
             ReviewEnd {
                 answer_shown_ms: Some(answer_shown_ms),
                 answered: None,
@@ -3371,6 +3375,7 @@ impl Session {
         &mut self,
         button: EventRevealButton,
         focus_lapses: Vec<EventFocusLapse>,
+        overlays: Vec<EventOverlay>,
         end: ReviewEnd,
     ) -> Result<SessionWritten, Error> {
         let showing = self
@@ -3403,6 +3408,7 @@ impl Session {
             continued_ms: end.continued.map(|(continued_ms, _)| continued_ms),
             continued_received_ms: end.continued.map(|(_, received_ms)| received_ms),
             focus_lapses: lapses,
+            overlays,
             scheduler: showing.scheduler.clone(),
             scripted: self.scripted.then_some(true),
             client: None,
@@ -3560,19 +3566,24 @@ impl Session {
             .map_err(|error| Error::Internal(format!("card {card_id}'s reviews: {error}")))
     }
 
-    /// Takes down the card that is up. After a stuck press, writes its review (with no continue); otherwise writes a `review-abandoned`. `answer_shown_ms` is when the answer frame had loaded, if the answer is up and the front end knows. With no card up and nothing given, writes nothing (a front end may abandon on closing without knowing); given something with no card up, or an answer time with no answer up, it refuses, rather than drop what it was given.
+    /// Takes down the card that is up. After a stuck press, writes its review (with no continue); otherwise writes a `review-abandoned`. `answer_shown_ms` is when the answer frame had loaded, if the answer is up and the front end knows; `overlays` what was shown over its answer. With no card up and nothing given, writes nothing (a front end may abandon on closing without knowing); given something with no card up, or an answer time or an overlay with no answer up, it refuses, rather than drop what it was given.
     pub fn review_abandon(
         &mut self,
         answer_shown_ms: Option<i64>,
         focus_lapses: Vec<EventFocusLapse>,
+        overlays: Vec<EventOverlay>,
     ) -> Result<Option<SessionWritten>, Error> {
         let phase = self.phase();
         match phase {
-            SessionPhase::Idle if answer_shown_ms.is_none() && focus_lapses.is_empty() => {
+            SessionPhase::Idle
+                if answer_shown_ms.is_none() && focus_lapses.is_empty() && overlays.is_empty() =>
+            {
                 return Ok(None);
             }
             SessionPhase::Idle => return Err(self.transition_error("review_abandon")),
-            SessionPhase::Presented | SessionPhase::Shown if answer_shown_ms.is_some() => {
+            SessionPhase::Presented | SessionPhase::Shown
+                if answer_shown_ms.is_some() || !overlays.is_empty() =>
+            {
                 return Err(self.transition_error("review_abandon"));
             }
             SessionPhase::Stuck => {
@@ -3580,6 +3591,7 @@ impl Session {
                     .review_write(
                         EventRevealButton::Stuck,
                         focus_lapses,
+                        overlays,
                         ReviewEnd {
                             answer_shown_ms,
                             answered: None,
@@ -3608,6 +3620,7 @@ impl Session {
             answer_shown_ms,
             abandoned_received_ms,
             focus_lapses: lapses,
+            overlays,
             scheduler: showing.scheduler.clone(),
             scripted: self.scripted.then_some(true),
             client: None,

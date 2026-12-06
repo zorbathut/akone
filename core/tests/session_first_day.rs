@@ -60,7 +60,9 @@ fn review(
     session
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
-    let written = session.review_grade(grade, guessed, 3, 4, vec![]).unwrap();
+    let written = session
+        .review_grade(grade, guessed, 3, 4, vec![], Vec::new())
+        .unwrap();
     assert_eq!(written.refresh_problem, None);
     (card, review_of(&written.event))
 }
@@ -289,7 +291,7 @@ fn a_guessed_pass_or_a_stuck_press_is_no_recall_in_the_first_day() {
     session
         .review_reveal(EventRevealButton::Stuck, 2, vec![])
         .unwrap();
-    session.review_continue(3, 4, vec![]).unwrap();
+    session.review_continue(3, 4, vec![], Vec::new()).unwrap();
     assert!(matches!(
         standing(&mut session, REVIEW_CARD_NEW_EARLY),
         Err((SchedulerWait::Learning, _, _))
@@ -572,7 +574,7 @@ fn new_cards_wait_once_the_day_s_study_leaves_no_room_and_come_back_as_the_windo
         ),
         (Some(EventSchedulerReason::New), true)
     );
-    session.review_abandon(None, vec![]).unwrap();
+    session.review_abandon(None, vec![], Vec::new()).unwrap();
     // Once the study has left the window, they are on offer again; a fresh session agrees on all of it.
     scene.clock.set(freed_ms);
     let mut fresh = Session::new(
@@ -749,7 +751,7 @@ fn a_first_day_of_ten_new_cards_follows_its_timeline() {
             .unwrap();
         let review = review_of(
             &session
-                .review_grade(grade, false, 3, 4, vec![])
+                .review_grade(grade, false, 3, 4, vec![], Vec::new())
                 .unwrap()
                 .event,
         );
@@ -873,6 +875,7 @@ fn a_card_keeps_the_arm_of_its_first_recorded_assignment() {
         answer_shown_ms: None,
         abandoned_received_ms: scheduler.decided_ms,
         focus_lapses: vec![],
+        overlays: vec![],
         scheduler,
         scripted: None,
         client: None,

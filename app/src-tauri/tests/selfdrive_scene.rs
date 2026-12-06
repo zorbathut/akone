@@ -435,6 +435,7 @@ fn selfdrive_scene_answer(
                 shown_ms + think_ms + 200,
                 shown_ms + think_ms + 2_000,
                 vec![],
+                Vec::new(),
             )
             .unwrap();
     } else {
@@ -445,6 +446,7 @@ fn selfdrive_scene_answer(
                 shown_ms + think_ms + 200,
                 shown_ms + think_ms + 2_000,
                 vec![],
+                Vec::new(),
             )
             .unwrap();
     }

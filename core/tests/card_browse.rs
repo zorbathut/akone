@@ -140,7 +140,9 @@ fn review(session: &mut Session, grade: Grade) -> (i64, String) {
     session
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
-    session.review_grade(grade, false, 3, 4, vec![]).unwrap();
+    session
+        .review_grade(grade, false, 3, 4, vec![], Vec::new())
+        .unwrap();
     let event_id = session.review_last().unwrap().to_string();
     (card_id_anki_parse(&presented.card_id).unwrap(), event_id)
 }
@@ -295,7 +297,7 @@ fn a_card_failed_on_its_first_day_is_learning() {
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
     session
-        .review_grade(Grade::Again, false, 3, 4, vec![])
+        .review_grade(Grade::Again, false, 3, 4, vec![], Vec::new())
         .unwrap();
     let status = row(&mut session, REVIEW_CARD_NEW_EARLY).status;
     assert_eq!(status.state, CardBrowseState::Learning);

@@ -229,6 +229,7 @@ fn store_fixture_v2_deck1_write() {
             scene.clock.peek(),
             scene.clock.peek(),
             vec![],
+            Vec::new(),
         )
         .unwrap();
     let store = session.into_store();

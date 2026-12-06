@@ -559,6 +559,16 @@ cheapest_minutes?: number, };
 export type OutlookLearners = { on_offer: number, waiting: number, first_at_ms?: number, };
 
 /**
+ * Something shown over the card's answer, front-end clock: `on_screen_ms` absent when it closed before what it shows was on screen, `closed_ms` when it was still open as the card was taken down.
+ */
+export type Overlay = { what: OverlayWhat, opened_ms: number, on_screen_ms?: number, closed_ms?: number, };
+
+/**
+ * What was shown over a card's answer.
+ */
+export type OverlayWhat = "card-detail";
+
+/**
  * What a reference (the reference rate of urgency, or the reference minute of efficiency) was taken over (`shuhari_core::indicator::IndicatorReferenceKind`): the collection's cards, or the efficiency table's grid states, the model's own, when the collection had only `collection_cards` (fewer than `collection_min`).
  */
 export type ReferenceOver = { "kind": "collection" } | { "kind": "model-grid", collection_cards: number, collection_min: number, };
@@ -577,7 +587,11 @@ export type ReviewAbandonRequest = {
 /**
  * When the answer frame had loaded, if the answer is up and had loaded.
  */
-answer_shown_ms?: number, focus_lapses: Array<FocusLapse>, };
+answer_shown_ms?: number, focus_lapses: Array<FocusLapse>, 
+/**
+ * What was shown over the answer, the last perhaps still open.
+ */
+overlays: Array<Overlay>, };
 
 /**
  * What abandoning wrote: a `review-abandoned` (or, after a stuck press, the stuck review), or nothing when no card was up.
@@ -627,7 +641,7 @@ export type ReviewContinueRequest = { answer_shown_ms: number,
 /**
  * When the user moved on, Unix ms.
  */
-continued_ms: number, focus_lapses: Array<FocusLapse>, };
+continued_ms: number, focus_lapses: Array<FocusLapse>, overlays: Array<Overlay>, };
 
 /**
  * A new grade, a new guess mark, or both, for a review; what is left out stays as it was.
@@ -650,7 +664,11 @@ answered_ms: number,
 /**
  * Whether the user marked the grade as a guess.
  */
-guessed: boolean, focus_lapses: Array<FocusLapse>, };
+guessed: boolean, focus_lapses: Array<FocusLapse>, 
+/**
+ * What was shown over the answer.
+ */
+overlays: Array<Overlay>, };
 
 export type ReviewNext = { "kind": "presented", card: ReviewCard, } | { "kind": "nothing", next_at_ms?: number, new_available: number, lapse_returns_pending: number, lapse_return_first_at_ms?: number, learners: OutlookLearners, intake: OutlookIntake, indicator: Indicator, };
 

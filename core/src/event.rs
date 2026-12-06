@@ -894,6 +894,73 @@ pub struct EventFocusLapse {
 }
 
 event_vocabulary!(
+    /// What was shown over a card's answer.
+    EventOverlayWhat {
+        /// The card in full (Browse's detail: its sides, fields, tags, state, recall now and history).
+        CardDetail = "card-detail",
+    }
+);
+
+/// Something shown over the card's answer while it was up, front-end clock. Not a focus lapse: what it shows is about the card, so its time is study.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EventOverlay {
+    pub what: EventOverlayWhat,
+    pub opened_ms: i64,
+    /// When what it shows was first on screen; absent when it closed before that (still loading, or failed to load).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_screen_ms: Option<i64>,
+    /// Absent when it was still open as the card was taken down (the window closed).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed_ms: Option<i64>,
+    #[serde(skip)]
+    pub extra: EventExtra,
+}
+
+/// The writer's rules for a card's overlays: each of a kind this version writes, its times in order (`opened_ms` ≤ `on_screen_ms` ≤ `closed_ms`), the overlays one after another without overlapping, and only the last one still open, and only where `open_last_allowed` (a card taken down, not one graded or moved on from).
+fn overlays_check(overlays: &[EventOverlay], open_last_allowed: bool) -> Result<(), String> {
+    for (index, overlay) in overlays.iter().enumerate() {
+        overlay.what.known()?;
+        let closed_ms = match overlay.closed_ms {
+            Some(closed_ms) => closed_ms,
+            None if index + 1 < overlays.len() => {
+                return Err("only the last overlay may still be open".to_string());
+            }
+            None if !open_last_allowed => {
+                return Err(
+                    "an overlay is still open only on a card taken down, not one answered"
+                        .to_string(),
+                );
+            }
+            None => i64::MAX,
+        };
+        if closed_ms < overlay.opened_ms {
+            return Err(format!(
+                "an overlay opened at {} closed before it, at {closed_ms}",
+                overlay.opened_ms
+            ));
+        }
+        if let Some(on_screen_ms) = overlay.on_screen_ms
+            && !(overlay.opened_ms..=closed_ms).contains(&on_screen_ms)
+        {
+            // on purpose: an overlay may be on screen in the very millisecond it opens or closes.
+            return Err(format!(
+                "an overlay open from {} was on screen at {on_screen_ms}, outside it",
+                overlay.opened_ms
+            ));
+        }
+        if let Some(next) = overlays.get(index + 1)
+            && next.opened_ms < closed_ms
+        {
+            return Err(format!(
+                "an overlay opened at {} before the one before it closed, at {closed_ms}",
+                next.opened_ms
+            ));
+        }
+    }
+    Ok(())
+}
+
+event_vocabulary!(
     EventSchedulerPick {
         Review = "review",
         New = "new",
@@ -2280,6 +2347,9 @@ pub struct EventReview {
     /// Every focus lapse while the card was up, in the order reported.
     #[serde(with = "event_parts")]
     pub focus_lapses: Vec<EventFocusLapse>,
+    /// What was shown over the answer while it was up, in the order opened; absent when nothing was, as in every review written before overlays existed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty", with = "event_parts")]
+    pub overlays: Vec<EventOverlay>,
     #[serde(with = "event_part")]
     pub scheduler: EventSchedulerRecord,
     /// True for a review a script drove (`shuhari-cli review-once`) rather than a person; absent for a person's.
@@ -2300,6 +2370,9 @@ event_fields_checked!(EventReview, |review| {
     review.response_mode.known()?;
     review.scheduler.write_check()?;
     scheduler_ranked_check(&review.scheduler, &review.card_id)?;
+    // A stuck press taken down before Continue is the one review that ends without an answer.
+    let taken_down = review.grade.is_none() && review.continued_ms.is_none();
+    overlays_check(&review.overlays, taken_down)?;
     let answered = [
         review.answered_ms.is_some(),
         review.answered_received_ms.is_some(),
@@ -2387,6 +2460,9 @@ pub struct EventReviewAbandoned {
     pub abandoned_received_ms: i64,
     #[serde(with = "event_parts")]
     pub focus_lapses: Vec<EventFocusLapse>,
+    /// As for `EventReview::overlays`; only over a shown answer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty", with = "event_parts")]
+    pub overlays: Vec<EventOverlay>,
     #[serde(with = "event_part")]
     pub scheduler: EventSchedulerRecord,
     /// As for `EventReview::scripted`.
@@ -2423,6 +2499,10 @@ event_fields_checked!(EventReviewAbandoned, |abandoned| {
     if abandoned.answer_shown_ms.is_some() && !abandoned.answer_shown {
         return Err("an answer display time needs a shown answer".to_string());
     }
+    if !abandoned.overlays.is_empty() && !abandoned.answer_shown {
+        return Err("an overlay is shown only over a shown answer".to_string());
+    }
+    overlays_check(&abandoned.overlays, true)?;
     if abandoned.answer_shown && abandoned.shown_ms.is_none() {
         return Err("an answer was shown for a question never reported shown".to_string());
     }
@@ -2477,6 +2557,7 @@ event_fields_plain!(
     EventHandoverCard,
     EventCardContent,
     EventFocusLapse,
+    EventOverlay,
     EventSchedulerCandidate,
     EventSchedulerNewCard,
     EventSchedulerExcluded,

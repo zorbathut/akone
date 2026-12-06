@@ -3,9 +3,9 @@
 mod support;
 
 use shuhari_core::event::{
-    EventBody, EventFocusLapse, EventResponseMode, EventRevealButton, EventReview,
-    EventReviewAbandoned, EventSchedulerAnomalyKind, EventSchedulerPick, EventSchedulerReason,
-    card_id_anki,
+    EventBody, EventFocusLapse, EventOverlay, EventOverlayWhat, EventResponseMode,
+    EventRevealButton, EventReview, EventReviewAbandoned, EventSchedulerAnomalyKind,
+    EventSchedulerPick, EventSchedulerReason, card_id_anki,
 };
 use shuhari_core::history::Grade;
 use shuhari_core::indicator::IndicatorMinimum;
@@ -39,6 +39,17 @@ fn lapse(lost_ms: i64, regained_ms: Option<i64>) -> EventFocusLapse {
     EventFocusLapse {
         lost_ms,
         regained_ms,
+        extra: Default::default(),
+    }
+}
+
+/// The card in full over the answer, from `opened_ms` to `closed_ms`, on screen a millisecond after it opened.
+fn overlay(opened_ms: i64, closed_ms: Option<i64>) -> EventOverlay {
+    EventOverlay {
+        what: EventOverlayWhat::CardDetail,
+        opened_ms,
+        on_screen_ms: Some(opened_ms + 1),
+        closed_ms,
         extra: Default::default(),
     }
 }
@@ -117,7 +128,9 @@ fn peek_counts_the_new_cards_available_now() {
     let card = presented(session.review_new().unwrap());
     assert_eq!(card.card_id, card_id_anki(REVIEW_CARD_NEW_EARLY));
     session.review_shown(5_000).unwrap();
-    session.review_abandon(None, Vec::new()).unwrap();
+    session
+        .review_abandon(None, Vec::new(), Vec::new())
+        .unwrap();
     assert_eq!(
         session
             .peek(SchedulerAsk::Next, IndicatorMinimum::Setting)
@@ -160,7 +173,14 @@ fn show_then_grade_appends_one_complete_review() {
     assert_eq!(session.phase(), SessionPhase::Revealed);
     let answered_received_ms = scene.clock.peek();
     let written = session
-        .review_grade(Grade::Good, false, 6_500, 7_000, vec![lapse(6_600, None)])
+        .review_grade(
+            Grade::Good,
+            false,
+            6_500,
+            7_000,
+            vec![lapse(6_600, None)],
+            vec![overlay(6_700, Some(6_800)), overlay(6_850, Some(6_900))],
+        )
         .unwrap();
     assert_eq!(written.refresh_problem, None);
     let event = written.event;
@@ -200,6 +220,10 @@ fn show_then_grade_appends_one_complete_review() {
     assert_eq!(
         review.focus_lapses,
         vec![lapse(5_100, Some(5_200)), lapse(6_600, None)]
+    );
+    assert_eq!(
+        review.overlays,
+        vec![overlay(6_700, Some(6_800)), overlay(6_850, Some(6_900))]
     );
     let scheduler = &review.scheduler;
     assert_eq!(scheduler, &card.scheduler);
@@ -272,7 +296,7 @@ fn every_event_names_the_program_that_wrote_it() {
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
     session
-        .review_grade(Grade::Good, false, 3, 4, vec![])
+        .review_grade(Grade::Good, false, 3, 4, vec![], Vec::new())
         .unwrap();
     for event in session.store().events().unwrap() {
         let client: serde_json::Value =
@@ -381,9 +405,11 @@ fn stuck_is_recorded_when_the_user_moves_on_with_everything_that_happened() {
         "nothing is written at the press"
     );
     transition(session.review_next());
-    transition(session.review_grade(Grade::Good, false, 3, 4, vec![]));
+    transition(session.review_grade(Grade::Good, false, 3, 4, vec![], Vec::new()));
     let continued_received_ms = scene.clock.peek();
-    let written = session.review_continue(3, 9, vec![lapse(5, None)]).unwrap();
+    let written = session
+        .review_continue(3, 9, vec![lapse(5, None)], vec![overlay(4, Some(6))])
+        .unwrap();
     assert_eq!(session.phase(), SessionPhase::Idle);
     let review = review_of(&written.event);
     assert_eq!(review.reveal_button, EventRevealButton::Stuck);
@@ -405,6 +431,7 @@ fn stuck_is_recorded_when_the_user_moves_on_with_everything_that_happened() {
         (None, None, None)
     );
     assert_eq!(review.focus_lapses, vec![lapse(1, Some(2)), lapse(5, None)]);
+    assert_eq!(review.overlays, vec![overlay(4, Some(6))]);
     assert_eq!(session.review_last(), Some(written.event.event_id.as_str()));
     assert_eq!(events_count(&mut session), count + 1);
 }
@@ -418,7 +445,7 @@ fn abandoning_after_a_stuck_press_records_the_review_without_a_continue() {
         .review_reveal(EventRevealButton::Stuck, 2, vec![lapse(1, Some(2))])
         .unwrap();
     let written = session
-        .review_abandon(Some(3), vec![lapse(4, None)])
+        .review_abandon(Some(3), vec![lapse(4, None)], vec![overlay(5, None)])
         .unwrap()
         .expect("the stuck press is recorded");
     let review = review_of(&written.event);
@@ -433,6 +460,11 @@ fn abandoning_after_a_stuck_press_records_the_review_without_a_continue() {
         vec![lapse(1, Some(2)), lapse(4, None)],
         "nothing passed to a step is dropped"
     );
+    assert_eq!(
+        review.overlays,
+        vec![overlay(5, None)],
+        "a view still open has no close"
+    );
     assert_eq!(session.phase(), SessionPhase::Idle);
 }
 
@@ -445,7 +477,7 @@ fn a_failed_new_card_returns_after_the_reshow_gap() {
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
     session
-        .review_grade(Grade::Good, false, 3, 4, vec![])
+        .review_grade(Grade::Good, false, 3, 4, vec![], Vec::new())
         .unwrap();
     let new = up(&mut session);
     assert_eq!(new.card_id, card_id_anki(REVIEW_CARD_NEW_EARLY));
@@ -453,10 +485,10 @@ fn a_failed_new_card_returns_after_the_reshow_gap() {
     session
         .review_reveal(EventRevealButton::Stuck, 5, vec![])
         .unwrap();
-    session.review_continue(6, 7, vec![]).unwrap();
+    session.review_continue(6, 7, vec![], Vec::new()).unwrap();
     let other = presented(session.review_next().unwrap());
     assert_eq!(other.card_id, card_id_anki(REVIEW_CARD_NEW_LATE));
-    session.review_abandon(None, vec![]).unwrap();
+    session.review_abandon(None, vec![], Vec::new()).unwrap();
     // FSRS-7's defaults predict about 0.78 a minute after a first-sight failure: below the threshold once the gap has passed.
     scene
         .clock
@@ -481,8 +513,10 @@ fn abandoning_before_the_reveal_records_a_showing() {
     let card = presented(session.review_next().unwrap());
     let shown_received_ms = scene.clock.peek();
     session.review_shown(10).unwrap();
+    // The card's view is opened only over its answer.
+    transition(session.review_abandon(None, vec![], vec![overlay(11, None)]));
     let written = session
-        .review_abandon(None, vec![lapse(11, Some(12))])
+        .review_abandon(None, vec![lapse(11, Some(12))], Vec::new())
         .unwrap()
         .unwrap();
     let abandoned = abandoned_of(&written.event);
@@ -509,9 +543,20 @@ fn abandoning_after_show_answer_records_the_reveal() {
     session
         .review_reveal(EventRevealButton::Show, 20, vec![])
         .unwrap();
-    let written = session.review_abandon(Some(25), vec![]).unwrap().unwrap();
+    let written = session
+        .review_abandon(
+            Some(25),
+            vec![],
+            vec![overlay(26, Some(27)), overlay(28, None)],
+        )
+        .unwrap()
+        .unwrap();
     let abandoned = abandoned_of(&written.event);
     assert!(abandoned.answer_shown);
+    assert_eq!(
+        abandoned.overlays,
+        vec![overlay(26, Some(27)), overlay(28, None)]
+    );
     assert_eq!(abandoned.reveal_ms, Some(20));
     assert_eq!(abandoned.reveal_received_ms, Some(reveal_received_ms));
     assert_eq!(abandoned.answer_shown_ms, Some(25));
@@ -522,7 +567,12 @@ fn abandoning_before_shown_is_no_showing() {
     let scene = SessionScene::new();
     let mut session = scene.session();
     let card = presented(session.review_next().unwrap());
-    let written = session.review_abandon(None, vec![]).unwrap().unwrap();
+    // Nothing is shown over a card before its answer.
+    transition(session.review_abandon(None, vec![], vec![overlay(1, Some(2))]));
+    let written = session
+        .review_abandon(None, vec![], Vec::new())
+        .unwrap()
+        .unwrap();
     let abandoned = abandoned_of(&written.event);
     assert_eq!(
         (abandoned.shown_ms, abandoned.shown_received_ms),
@@ -535,13 +585,19 @@ fn abandoning_before_shown_is_no_showing() {
 }
 
 #[test]
-fn abandoning_with_nothing_up_writes_nothing_and_refuses_lapses_it_would_drop() {
+fn abandoning_with_nothing_up_writes_nothing_and_refuses_lapses_and_views_it_would_drop() {
     let scene = SessionScene::new();
     let mut session = scene.session();
     let count = events_count(&mut session);
-    assert!(session.review_abandon(None, vec![]).unwrap().is_none());
-    transition(session.review_abandon(None, vec![lapse(1, None)]));
-    transition(session.review_abandon(Some(1), vec![]));
+    assert!(
+        session
+            .review_abandon(None, vec![], Vec::new())
+            .unwrap()
+            .is_none()
+    );
+    transition(session.review_abandon(None, vec![lapse(1, None)], Vec::new()));
+    transition(session.review_abandon(Some(1), vec![], Vec::new()));
+    transition(session.review_abandon(None, vec![], vec![overlay(1, None)]));
     assert_eq!(events_count(&mut session), count);
 }
 
@@ -554,7 +610,7 @@ fn a_correction_replaces_the_grade_the_card_is_scheduled_by() {
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
     let review = session
-        .review_grade(Grade::Again, false, 3, 4, vec![])
+        .review_grade(Grade::Again, false, 3, 4, vec![], Vec::new())
         .unwrap()
         .event;
     let after_again = session.predict(REVIEW_CARD_LEARNED).unwrap();
@@ -588,7 +644,7 @@ fn corrections_go_by_time_and_by_write_order_at_one_clock_reading_and_never_stop
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
     let review = session
-        .review_grade(Grade::Again, false, 3, 4, vec![])
+        .review_grade(Grade::Again, false, 3, 4, vec![], Vec::new())
         .unwrap()
         .event;
     scene.clock.step_set(0);
@@ -634,7 +690,9 @@ fn corrections_go_by_time_and_by_write_order_at_one_clock_reading_and_never_stop
         session
             .review_reveal(EventRevealButton::Show, 2, vec![])
             .unwrap();
-        session.review_grade(grade, false, 3, 4, vec![]).unwrap();
+        session
+            .review_grade(grade, false, 3, 4, vec![], Vec::new())
+            .unwrap();
         memory(&mut session)
     };
     let corrected = memory(&mut fresh);
@@ -662,7 +720,7 @@ fn a_clock_stepping_back_between_reviews_of_one_card_keeps_it_schedulable() {
             .review_reveal(EventRevealButton::Show, 2, vec![])
             .unwrap();
         session
-            .review_grade(Grade::Again, false, 3, 4, vec![])
+            .review_grade(Grade::Again, false, 3, 4, vec![], Vec::new())
             .unwrap();
         // Back before the previous review, then far enough on for the card to be due again at 0.99.
         scene.clock.set(start - 86_400_000 * (step + 1));
@@ -712,7 +770,7 @@ fn review_previous_shows_the_last_reviewed_card_again_until_a_restart() {
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
     let written = session
-        .review_grade(Grade::Hard, false, 3, 4, vec![])
+        .review_grade(Grade::Hard, false, 3, 4, vec![], Vec::new())
         .unwrap();
     up(&mut session);
     let previous = session.review_previous().expect("a review was made");
@@ -734,13 +792,13 @@ fn review_previous_says_what_was_recorded_and_follows_corrections() {
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
     let graded = session
-        .review_grade(Grade::Hard, false, 3, 4, vec![])
+        .review_grade(Grade::Hard, false, 3, 4, vec![], Vec::new())
         .unwrap();
     up(&mut session);
     session
         .review_reveal(EventRevealButton::Stuck, 6, vec![])
         .unwrap();
-    let stuck = session.review_continue(7, 8, vec![]).unwrap();
+    let stuck = session.review_continue(7, 8, vec![], Vec::new()).unwrap();
     let previous = session.review_previous().unwrap();
     assert_eq!(previous.review_event_id, stuck.event.event_id);
     assert_eq!(previous.reveal_button, EventRevealButton::Stuck);
@@ -807,7 +865,7 @@ fn a_new_card_on_request_overrides_the_candidates() {
         .unwrap();
     let review = review_of(
         &session
-            .review_grade(Grade::Again, false, 3, 4, vec![])
+            .review_grade(Grade::Again, false, 3, 4, vec![], Vec::new())
             .unwrap()
             .event,
     );
@@ -821,22 +879,22 @@ fn steps_out_of_order_are_refused_and_write_nothing() {
     let count = events_count(&mut session);
     transition(session.review_shown(1));
     transition(session.review_reveal(EventRevealButton::Show, 1, vec![]));
-    transition(session.review_grade(Grade::Good, false, 1, 1, vec![]));
-    transition(session.review_continue(1, 1, vec![]));
+    transition(session.review_grade(Grade::Good, false, 1, 1, vec![], Vec::new()));
+    transition(session.review_continue(1, 1, vec![], Vec::new()));
     presented(session.review_next().unwrap());
     transition(session.review_next());
     transition(session.review_new());
     transition(session.review_reveal(EventRevealButton::Stuck, 1, vec![]));
-    transition(session.review_grade(Grade::Good, false, 1, 1, vec![]));
+    transition(session.review_grade(Grade::Good, false, 1, 1, vec![], Vec::new()));
     session.review_shown(1).unwrap();
     transition(session.review_shown(1));
-    transition(session.review_grade(Grade::Good, false, 1, 1, vec![]));
-    transition(session.review_continue(1, 1, vec![]));
+    transition(session.review_grade(Grade::Good, false, 1, 1, vec![], Vec::new()));
+    transition(session.review_continue(1, 1, vec![], Vec::new()));
     session
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
     transition(session.review_reveal(EventRevealButton::Show, 2, vec![]));
-    transition(session.review_continue(1, 1, vec![]));
+    transition(session.review_continue(1, 1, vec![], Vec::new()));
     assert_eq!(events_count(&mut session), count);
     assert_eq!(session.phase(), SessionPhase::Revealed);
 }
@@ -865,7 +923,7 @@ fn a_settings_event_changes_the_next_decision_and_is_recorded_in_the_review() {
         .unwrap();
     let review = review_of(
         &session
-            .review_grade(Grade::Good, false, 3, 4, vec![])
+            .review_grade(Grade::Good, false, 3, 4, vec![], Vec::new())
             .unwrap()
             .event,
     );
@@ -888,7 +946,7 @@ fn anomalies_of_the_decision_are_recorded() {
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
     session
-        .review_grade(Grade::Good, false, 3, 4, vec![])
+        .review_grade(Grade::Good, false, 3, 4, vec![], Vec::new())
         .unwrap();
     scene.clock.set(reviewed_at - 60_000);
     let card = presented(session.review_next().unwrap());
@@ -917,7 +975,7 @@ fn anomalies_of_the_decision_are_recorded() {
         .unwrap();
     let review = review_of(
         &session
-            .review_grade(Grade::Good, false, 3, 4, vec![])
+            .review_grade(Grade::Good, false, 3, 4, vec![], Vec::new())
             .unwrap()
             .event,
     );
@@ -939,7 +997,7 @@ fn nothing_to_show_names_when_there_will_be() {
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
     session
-        .review_grade(Grade::Good, false, 3, 4, vec![])
+        .review_grade(Grade::Good, false, 3, 4, vec![], Vec::new())
         .unwrap();
     let count = events_count(&mut session);
     match session.review_next().unwrap() {
@@ -998,7 +1056,7 @@ fn changes_while_a_card_is_up_leave_the_card_finishable() {
         .unwrap();
     let review = review_of(
         &session
-            .review_grade(Grade::Good, false, 3, 4, vec![])
+            .review_grade(Grade::Good, false, 3, 4, vec![], Vec::new())
             .unwrap()
             .event,
     );
@@ -1027,13 +1085,13 @@ fn a_failed_append_changes_nothing_and_the_step_can_be_retried() {
     support::log_append_fail(&scene.scene.data, true);
     assert!(
         session
-            .review_grade(Grade::Good, false, 3, 4, vec![lapse(2, None)])
+            .review_grade(Grade::Good, false, 3, 4, vec![lapse(2, None)], Vec::new())
             .is_err()
     );
     assert_eq!(session.phase(), SessionPhase::Revealed);
     support::log_append_fail(&scene.scene.data, false);
     let written = session
-        .review_grade(Grade::Good, false, 3, 4, vec![lapse(2, None)])
+        .review_grade(Grade::Good, false, 3, 4, vec![lapse(2, None)], Vec::new())
         .unwrap();
     assert_eq!(events_count(&mut session), count + 1);
     assert_eq!(
@@ -1054,7 +1112,7 @@ fn a_failed_refresh_after_a_written_review_is_reported_not_an_error() {
         .unwrap();
     session.fault_refresh_next();
     let written = session
-        .review_grade(Grade::Good, false, 3, 4, vec![])
+        .review_grade(Grade::Good, false, 3, 4, vec![], Vec::new())
         .unwrap();
     assert!(written.refresh_problem.is_some());
     assert_eq!(session.phase(), SessionPhase::Idle);
@@ -1078,7 +1136,7 @@ fn scripted_reviews_are_marked_and_counted_apart() {
         .unwrap();
     let review = review_of(
         &session
-            .review_grade(Grade::Good, false, 3, 4, vec![])
+            .review_grade(Grade::Good, false, 3, 4, vec![], Vec::new())
             .unwrap()
             .event,
     );
@@ -1089,7 +1147,7 @@ fn scripted_reviews_are_marked_and_counted_apart() {
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
     session
-        .review_grade(Grade::Good, false, 3, 4, vec![])
+        .review_grade(Grade::Good, false, 3, 4, vec![], Vec::new())
         .unwrap();
     let status = session.status().unwrap();
     assert_eq!((status.reviews, status.reviews_scripted), (2, 1));
@@ -1206,7 +1264,7 @@ fn an_import_prepared_on_another_thread_commits_while_reviews_go_on() {
             .review_reveal(EventRevealButton::Show, 2, vec![])
             .unwrap();
         session
-            .review_grade(Grade::Good, false, 3, 4, vec![])
+            .review_grade(Grade::Good, false, 3, 4, vec![], Vec::new())
             .unwrap();
         let prepared = preparing.join().unwrap().unwrap();
         session
@@ -1245,7 +1303,7 @@ fn the_record_says_why_the_card_was_picked_and_why_each_candidate_was_on_offer()
         .unwrap();
     let review = review_of(
         &session
-            .review_grade(Grade::Good, false, 3, 4, vec![])
+            .review_grade(Grade::Good, false, 3, 4, vec![], Vec::new())
             .unwrap()
             .event,
     );
@@ -1258,7 +1316,7 @@ fn the_record_says_why_the_card_was_picked_and_why_each_candidate_was_on_offer()
         ),
         (Some(EventSchedulerReason::New), true)
     );
-    session.review_abandon(None, vec![]).unwrap();
+    session.review_abandon(None, vec![], Vec::new()).unwrap();
     // With nothing due, the scheduler picks a new card of its own.
     scene.clock.advance(60_000);
     let own = presented(session.review_next().unwrap());
@@ -1296,9 +1354,9 @@ fn a_grade_records_its_guess_mark_and_a_stuck_press_has_none() {
         up(&mut session);
         session.review_reveal(button.clone(), 2, vec![]).unwrap();
         let written = if button == EventRevealButton::Show {
-            session.review_grade(Grade::Good, guessed, 3, 4, vec![])
+            session.review_grade(Grade::Good, guessed, 3, 4, vec![], Vec::new())
         } else {
-            session.review_continue(3, 4, vec![])
+            session.review_continue(3, 4, vec![], Vec::new())
         }
         .unwrap();
         marks.push((
@@ -1322,7 +1380,7 @@ fn learned_reviewed(grade: Grade, guessed: bool) -> (SessionScene, Session, Stri
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
     let review = session
-        .review_grade(grade, guessed, 3, 4, vec![])
+        .review_grade(grade, guessed, 3, 4, vec![], Vec::new())
         .unwrap()
         .event;
     (scene, session, review.event_id)
@@ -1383,14 +1441,17 @@ fn a_correction_changes_something_and_never_marks_a_stuck_press_as_a_guess() {
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
     let graded = session
-        .review_grade(Grade::Good, false, 3, 4, vec![])
+        .review_grade(Grade::Good, false, 3, 4, vec![], Vec::new())
         .unwrap()
         .event;
     up(&mut session);
     session
         .review_reveal(EventRevealButton::Stuck, 2, vec![])
         .unwrap();
-    let stuck = session.review_continue(3, 4, vec![]).unwrap().event;
+    let stuck = session
+        .review_continue(3, 4, vec![], Vec::new())
+        .unwrap()
+        .event;
     let count = events_count(&mut session);
     assert!(matches!(
         error_user(session.review_correct(&graded.event_id, None, None)),
@@ -1504,7 +1565,7 @@ fn a_prediction_counts_lapses_without_first_exposures() {
     session
         .review_reveal(EventRevealButton::Stuck, 2, vec![])
         .unwrap();
-    session.review_continue(3, 4, vec![]).unwrap();
+    session.review_continue(3, 4, vec![], Vec::new()).unwrap();
     let after = session.predict(REVIEW_CARD_LEARNED).unwrap();
     assert_eq!((after.lapses, after.first_exposures), (1, 0));
     // A new card's first showing, stuck, is an exposure, not a lapse.
@@ -1513,7 +1574,7 @@ fn a_prediction_counts_lapses_without_first_exposures() {
     session
         .review_reveal(EventRevealButton::Stuck, 2, vec![])
         .unwrap();
-    session.review_continue(3, 4, vec![]).unwrap();
+    session.review_continue(3, 4, vec![], Vec::new()).unwrap();
     let new = session
         .predict(shuhari_core::event::card_id_anki_parse(&card.card_id).unwrap())
         .unwrap();
@@ -1526,7 +1587,7 @@ fn answer(session: &mut Session, grade: Grade) -> EventRecord {
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
     session
-        .review_grade(grade, false, 3, 4, vec![])
+        .review_grade(grade, false, 3, 4, vec![], Vec::new())
         .unwrap()
         .event
 }
@@ -1589,7 +1650,7 @@ fn a_lapse_in_shuhari_returns_ten_minutes_later_once_with_every_card_on_offer_re
     // Meanwhile the new cards come.
     let meanwhile = presented(session.review_next().unwrap());
     assert_eq!(meanwhile.card_id, card_id_anki(REVIEW_CARD_NEW_EARLY));
-    session.review_abandon(None, vec![]).unwrap();
+    session.review_abandon(None, vec![], Vec::new()).unwrap();
     scene.clock.set(lapse_ms + SCHEDULER_LAPSE_RETURN_MS);
     let back = up(&mut session);
     assert_eq!(back.card_id, card_id_anki(REVIEW_CARD_LEARNED));
@@ -1685,12 +1746,12 @@ fn a_lapse_returns_after_thirty_showings_of_other_cards_when_they_come_sooner() 
         if showings == 3 {
             // A card taken down before it was shown is no showing.
             presented(session.review_next().unwrap());
-            session.review_abandon(None, vec![]).unwrap();
+            session.review_abandon(None, vec![], Vec::new()).unwrap();
         }
         let other = presented(session.review_next().unwrap());
         assert_ne!(other.card_id, card_id_anki(REVIEW_CARD_LEARNED));
         session.review_shown(1).unwrap();
-        session.review_abandon(None, vec![]).unwrap();
+        session.review_abandon(None, vec![], Vec::new()).unwrap();
         assert_eq!(session.live_verify().unwrap(), Vec::<String>::new());
     }
     assert!(scene.clock.peek() < lapse_ms + SCHEDULER_LAPSE_RETURN_MS);
@@ -1733,7 +1794,7 @@ fn a_correction_that_makes_or_unmakes_a_lapse_starts_or_ends_its_return() {
     for _ in 0..2 {
         presented(session.review_next().unwrap());
         session.review_shown(1).unwrap();
-        session.review_abandon(None, vec![]).unwrap();
+        session.review_abandon(None, vec![], Vec::new()).unwrap();
     }
     // A lapse made by a correction is the review's, so it counts the showings since the review's place in the log, not the correction's.
     for (grade, guessed, showings) in [

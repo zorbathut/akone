@@ -5,7 +5,7 @@ mod support;
 use shuhari_core::store::AnkiImportReplace;
 use std::collections::{BTreeMap, BTreeSet};
 
-use shuhari_core::event::{EventBody, EventRevealButton};
+use shuhari_core::event::{EventBody, EventOverlay, EventOverlayWhat, EventRevealButton};
 use shuhari_core::history::Grade;
 use shuhari_core::session::{Session, SessionNext, SessionPhase};
 use shuhari_core::{Error, ErrorUser};
@@ -13,6 +13,28 @@ use support::{
     AnkiFixture, FIXTURE_DECK_TURKISH, Mailbox, SESSION_START_MS, SessionScene, SyncDevice,
     mailbox_receive, mailbox_send,
 };
+
+/// Sometimes something shown over the answer: closed ones, one after another, and with `open_last`, maybe a last one still open.
+fn overlays(rng: &mut Rng, open_last: bool) -> Vec<EventOverlay> {
+    let count = if rng.below(2) == 0 {
+        1 + rng.below(2)
+    } else {
+        0
+    };
+    (0..count)
+        .map(|index| {
+            let opened_ms = 3 + 10 * index as i64;
+            let open = open_last && index + 1 == count && rng.below(2) == 0;
+            EventOverlay {
+                what: EventOverlayWhat::CardDetail,
+                opened_ms,
+                on_screen_ms: (rng.below(2) == 0).then_some(opened_ms + 1),
+                closed_ms: (!open).then_some(opened_ms + 5),
+                extra: Default::default(),
+            }
+        })
+        .collect()
+}
 
 /// xorshift64*: deterministic, so a failing seed can be replayed.
 struct Rng(u64);
@@ -61,7 +83,10 @@ fn exchange_all(mailbox: &mut Mailbox, devices: &mut [SyncDevice]) {
     for _ in 0..support::SYNC_EXCHANGE_ROUNDS_MAX {
         let mut moved = 0;
         for device in devices.iter_mut() {
-            acceptable(device.session.review_abandon(None, Vec::new()), "the end");
+            acceptable(
+                device.session.review_abandon(None, Vec::new(), Vec::new()),
+                "the end",
+            );
             moved += device.exchange(mailbox, &[]);
         }
         if moved == 0 {
@@ -112,7 +137,10 @@ fn run(seed: u64, stores: usize, steps: usize, fixture: &AnkiFixture) -> Reached
         match action {
             // A whole review, of the scheduler's pick or a new card; any card left up taken down first.
             0..=4 => {
-                acceptable(device.session.review_abandon(None, Vec::new()), &label);
+                acceptable(
+                    device.session.review_abandon(None, Vec::new(), Vec::new()),
+                    &label,
+                );
                 let next = if rng.below(4) == 0 {
                     device.session.review_new()
                 } else {
@@ -130,12 +158,36 @@ fn run(seed: u64, stores: usize, steps: usize, fixture: &AnkiFixture) -> Reached
                         .session
                         .review_reveal(button.clone(), 2, Vec::new())
                         .unwrap();
-                    if button == EventRevealButton::Stuck {
-                        device.session.review_continue(3, 4, Vec::new()).unwrap();
+                    if rng.below(8) == 0 {
+                        // Taken down over the answer, the card in full maybe still open over it: a stuck press's review, or a card taken down, with the overlays.
+                        let shown_over = overlays(&mut rng, true);
+                        let written = device
+                            .session
+                            .review_abandon(Some(3), Vec::new(), shown_over.clone())
+                            .unwrap()
+                            .unwrap();
+                        let written_over = match written.event.body().unwrap() {
+                            EventBody::Review(review) => review.overlays,
+                            EventBody::ReviewAbandoned(abandoned) => abandoned.overlays,
+                            other => panic!("{label}: {other:?}"),
+                        };
+                        assert_eq!(written_over, shown_over, "{label}");
+                    } else if button == EventRevealButton::Stuck {
+                        device
+                            .session
+                            .review_continue(3, 4, Vec::new(), overlays(&mut rng, false))
+                            .unwrap();
                     } else {
                         device
                             .session
-                            .review_grade(grade(&mut rng), rng.below(5) == 0, 3, 4, Vec::new())
+                            .review_grade(
+                                grade(&mut rng),
+                                rng.below(5) == 0,
+                                3,
+                                4,
+                                Vec::new(),
+                                overlays(&mut rng, false),
+                            )
                             .unwrap();
                     }
                 } else {
@@ -149,7 +201,22 @@ fn run(seed: u64, stores: usize, steps: usize, fixture: &AnkiFixture) -> Reached
                 }
                 if rng.below(2) == 0 {
                     acceptable(device.session.review_shown(1), &label);
-                    acceptable(device.session.review_abandon(None, Vec::new()), &label);
+                    let shown_over = overlays(&mut rng, true);
+                    if !shown_over.is_empty() {
+                        // Nothing is shown over a question, nor with nothing up.
+                        assert!(
+                            matches!(
+                                device.session.review_abandon(None, Vec::new(), shown_over),
+                                Err(Error::SessionTransition { .. })
+                            ),
+                            "{label}: overlays refused in {:?}",
+                            device.session.phase()
+                        );
+                    }
+                    acceptable(
+                        device.session.review_abandon(None, Vec::new(), Vec::new()),
+                        &label,
+                    );
                 }
             }
             // A correction of any review this store holds, from whichever store wrote it.
@@ -233,7 +300,10 @@ fn run(seed: u64, stores: usize, steps: usize, fixture: &AnkiFixture) -> Reached
                 }
             }
             _ => {
-                acceptable(device.session.review_abandon(None, Vec::new()), &label);
+                acceptable(
+                    device.session.review_abandon(None, Vec::new(), Vec::new()),
+                    &label,
+                );
                 device.exchange(&mut mailbox, &[]);
                 // A whole receive goes through `mailbox_receive` too.
                 assert!(mailbox_receive(&mut device.session, &mailbox, usize::MAX).is_none());
@@ -271,7 +341,9 @@ fn run(seed: u64, stores: usize, steps: usize, fixture: &AnkiFixture) -> Reached
         // Every store can schedule after it all.
         acceptable(devices[index].session.review_next(), "the end");
         acceptable(
-            devices[index].session.review_abandon(None, Vec::new()),
+            devices[index]
+                .session
+                .review_abandon(None, Vec::new(), Vec::new()),
             "the end",
         );
     }

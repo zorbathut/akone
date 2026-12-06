@@ -372,7 +372,7 @@ fn review_once(state: &AppState) {
                 .review_reveal(EventRevealButton::Show, 2, Vec::new())
                 .unwrap();
             session
-                .review_grade(Grade::Good, false, 3, 4, Vec::new())
+                .review_grade(Grade::Good, false, 3, 4, Vec::new(), Vec::new())
                 .unwrap();
         })
         .unwrap();
@@ -435,7 +435,7 @@ fn an_automatic_fit_that_ends_during_a_sitting_lands_only_at_home_s_reading_with
                 .review_reveal(EventRevealButton::Show, 2, Vec::new())
                 .unwrap();
             session
-                .review_grade(Grade::Good, false, 3, 4, Vec::new())
+                .review_grade(Grade::Good, false, 3, 4, Vec::new(), Vec::new())
                 .unwrap();
         })
         .unwrap();

@@ -179,7 +179,7 @@ fn review(device: &mut SyncDevice, grade: Grade) -> String {
         .unwrap();
     let event = device
         .session
-        .review_grade(grade, false, 3, 4, vec![])
+        .review_grade(grade, false, 3, 4, vec![], Vec::new())
         .unwrap()
         .event;
     assert!(!card.card_id.is_empty());

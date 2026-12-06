@@ -46,7 +46,7 @@ fn answer(session: &mut Session, grade: Grade) {
         .review_reveal(EventRevealButton::Show, 2, Vec::new())
         .unwrap();
     session
-        .review_grade(grade, false, 3, 4, Vec::new())
+        .review_grade(grade, false, 3, 4, Vec::new(), Vec::new())
         .unwrap();
 }
 
@@ -202,7 +202,9 @@ fn a_card_passed_on_first_sight_is_of_the_guessable_kind_only_when_its_answer_is
         Some(EventSchedulerReason::Early)
     );
     assert!(!alike.contains(&card.card_id));
-    session.review_abandon(None, Vec::new()).unwrap();
+    session
+        .review_abandon(None, Vec::new(), Vec::new())
+        .unwrap();
     // Under the rule before, every one of them is of the guessable kind, and none counts.
     session.guessable_rule_set(GuessableRule::FirstSight);
     let survey_old = survey(&mut session);
@@ -286,7 +288,9 @@ fn a_record_states_the_rule_of_the_guessable_kind_and_one_without_or_with_a_late
     );
     assert!(session_record_guessable_rule(&later).is_err());
     // Under the rule before, the session says so in what it writes.
-    session.review_abandon(None, Vec::new()).unwrap();
+    session
+        .review_abandon(None, Vec::new(), Vec::new())
+        .unwrap();
     session.guessable_rule_set(GuessableRule::FirstSight);
     let SessionNext::Presented(card) = session.review_next().unwrap() else {
         panic!("a card not yet due")

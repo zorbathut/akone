@@ -697,7 +697,7 @@ export function reviewControllerCreate(deps: ReviewDeps): ReviewController {
   /** Takes down the card up, sending the lapses since the last step; throws if the core refused. */
   async function abandon(answerShownMs: number | undefined): Promise<void> {
     const sent = lapses.pending();
-    const outcome = await deps.run("review_abandon", { answer_shown_ms: answerShownMs, focus_lapses: [...sent.lapses] });
+    const outcome = await deps.run("review_abandon", { answer_shown_ms: answerShownMs, focus_lapses: [...sent.lapses], overlays: [] });
     lapses.commit(sent);
     lapses.stop();
     deps.sounds.stop();
@@ -711,7 +711,7 @@ export function reviewControllerCreate(deps: ReviewDeps): ReviewController {
     lapses.stop();
     deps.sounds.stop();
     try {
-      const outcome = await deps.run("review_abandon", { focus_lapses: [] });
+      const outcome = await deps.run("review_abandon", { focus_lapses: [], overlays: [] });
       if (outcome.kind === "written") {
         warningsReport(outcome.written);
       }
@@ -793,8 +793,9 @@ export function reviewControllerCreate(deps: ReviewDeps): ReviewController {
                   answer_shown_ms: answerShownMs,
                   answered_ms: timeMs,
                   focus_lapses: [...sent.lapses],
+                  overlays: [],
                 })
-              : await deps.run("review_continue", { answer_shown_ms: answerShownMs, continued_ms: timeMs, focus_lapses: [...sent.lapses] });
+              : await deps.run("review_continue", { answer_shown_ms: answerShownMs, continued_ms: timeMs, focus_lapses: [...sent.lapses], overlays: [] });
           lapses.commit(sent);
           lapses.stop();
           undoAvailable = true;

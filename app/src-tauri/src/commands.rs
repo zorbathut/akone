@@ -23,8 +23,9 @@ use shuhari_core::efficiency::{
 };
 use shuhari_core::event::{
     EventFocusLapse, EventImport, EventLearningConfirm, EventModelFitChosen,
-    EventModelFitKeptReason, EventModelFitRequest, EventModelKind, EventModelSource, EventPayload,
-    EventRevealButton, EventReview, EventSchedulerReason, card_id_anki, card_id_anki_parse,
+    EventModelFitKeptReason, EventModelFitRequest, EventModelKind, EventModelSource, EventOverlay,
+    EventOverlayWhat, EventPayload, EventRevealButton, EventReview, EventSchedulerReason,
+    card_id_anki, card_id_anki_parse,
 };
 use shuhari_core::guessable::{GUESSABLE_ANSWER_SHARE_MIN, GUESSABLE_DECK_CARDS_MIN};
 use shuhari_core::history::{Grade, HistoryRowRole};
@@ -78,14 +79,14 @@ use crate::dto::{
     IndicatorReasonGuessable, IndicatorReasonNew, IndicatorReasonRaise, IndicatorReasonSum,
     IndicatorReference, IndicatorReturning, IndicatorUnfinished, LearningConfirm, MediaSkipKind,
     MediaSkipped, MediaSound, ModelDue, ModelFitDue, ModelFitRun, ModelFitSince, ModelKind,
-    ModelSource, OutlookIntake, OutlookLearners, ReferenceOver, ReferenceUnknownWhy, RevealButton,
-    ReviewAbandonRequest, ReviewAbandoned, ReviewAnswer, ReviewCard, ReviewContinueRequest,
-    ReviewCorrectRequest, ReviewGradeRequest, ReviewNext, ReviewPick, ReviewPrevious,
-    ReviewPreviousCard, ReviewReason, ReviewRevealRequest, ReviewShownRequest, SchedulerAnomaly,
-    SchedulerAnomalyKind as AnomalyKind, SettingsSetRequest, Status, StatusCardLeft, StatusDeck,
-    StatusMedia, StatusModel, StatusModelComparison, StatusModelFingerprint, StatusModelFit,
-    StatusModelKept, StatusModelReplaced, StatusOutlook, StatusSettings, StatusUnsupported,
-    SyncPasswordChangeRequest, SyncSetupRequest, SyncState,
+    ModelSource, OutlookIntake, OutlookLearners, Overlay, OverlayWhat, ReferenceOver,
+    ReferenceUnknownWhy, RevealButton, ReviewAbandonRequest, ReviewAbandoned, ReviewAnswer,
+    ReviewCard, ReviewContinueRequest, ReviewCorrectRequest, ReviewGradeRequest, ReviewNext,
+    ReviewPick, ReviewPrevious, ReviewPreviousCard, ReviewReason, ReviewRevealRequest,
+    ReviewShownRequest, SchedulerAnomaly, SchedulerAnomalyKind as AnomalyKind, SettingsSetRequest,
+    Status, StatusCardLeft, StatusDeck, StatusMedia, StatusModel, StatusModelComparison,
+    StatusModelFingerprint, StatusModelFit, StatusModelKept, StatusModelReplaced, StatusOutlook,
+    StatusSettings, StatusUnsupported, SyncPasswordChangeRequest, SyncSetupRequest, SyncState,
 };
 pub use crate::stats::stats;
 
@@ -113,6 +114,21 @@ fn lapses(focus_lapses: Vec<FocusLapse>) -> Vec<EventFocusLapse> {
         .map(|lapse| EventFocusLapse {
             lost_ms: lapse.lost_ms,
             regained_ms: lapse.regained_ms,
+            extra: Default::default(),
+        })
+        .collect()
+}
+
+fn overlays(overlays: Vec<Overlay>) -> Vec<EventOverlay> {
+    overlays
+        .into_iter()
+        .map(|overlay| EventOverlay {
+            what: match overlay.what {
+                OverlayWhat::CardDetail => EventOverlayWhat::CardDetail,
+            },
+            opened_ms: overlay.opened_ms,
+            on_screen_ms: overlay.on_screen_ms,
+            closed_ms: overlay.closed_ms,
             extra: Default::default(),
         })
         .collect()
@@ -1408,6 +1424,7 @@ pub fn review_grade(
         request.answer_shown_ms,
         request.answered_ms,
         lapses(request.focus_lapses),
+        overlays(request.overlays),
     )?;
     let send = WriteSend::Answer(outcome.event.time_ms);
     Ok(written(state, locked, outcome, send))
@@ -1422,6 +1439,7 @@ pub fn review_continue(
         request.answer_shown_ms,
         request.continued_ms,
         lapses(request.focus_lapses),
+        overlays(request.overlays),
     )?;
     let send = WriteSend::Answer(outcome.event.time_ms);
     Ok(written(state, locked, outcome, send))
@@ -1432,9 +1450,11 @@ pub fn review_abandon(
     request: ReviewAbandonRequest,
 ) -> Result<ReviewAbandoned, ErrorReport> {
     let mut locked = state.lock()?;
-    let abandoned = locked
-        .session
-        .review_abandon(request.answer_shown_ms, lapses(request.focus_lapses))?;
+    let abandoned = locked.session.review_abandon(
+        request.answer_shown_ms,
+        lapses(request.focus_lapses),
+        overlays(request.overlays),
+    )?;
     Ok(match abandoned {
         Some(outcome) => {
             // After a stuck press the abandon writes that press's review, an answer like any other.
@@ -1765,7 +1785,7 @@ pub fn close(state: &AppState) -> Vec<String> {
     let mut lines = Vec::new();
     // Even after a panic poisoned the lock: taking the card down and backing up is still the best that can be done, and each is one whole append or copy.
     let mut locked = state.lock_recovered();
-    match locked.session.review_abandon(None, Vec::new()) {
+    match locked.session.review_abandon(None, Vec::new(), Vec::new()) {
         Ok(Some(outcome)) => lines.push(format!(
             "at close: the card left up was taken down ({} event {})",
             outcome.event.kind, outcome.event.event_id

@@ -3,10 +3,10 @@
 use serde_json::{Value, json};
 use shuhari_core::event::{
     EventBody, EventDeckHandover, EventImport, EventIndicatorLevel, EventIndicatorMinimum,
-    EventIndicatorReference, EventModelFit, EventModelFitKept, EventPayload, EventRevealButton,
-    EventReview, EventReviewAbandoned, EventReviewCorrection, EventSchedulerGuessable,
-    EventSchedulerReason, EventSettings, EventSyncMerged, card_id_anki, card_id_anki_parse,
-    event_payload_parse, event_payload_write, event_write_check,
+    EventIndicatorReference, EventModelFit, EventModelFitKept, EventOverlay, EventOverlayWhat,
+    EventPayload, EventRevealButton, EventReview, EventReviewAbandoned, EventReviewCorrection,
+    EventSchedulerGuessable, EventSchedulerReason, EventSettings, EventSyncMerged, card_id_anki,
+    card_id_anki_parse, event_payload_parse, event_payload_write, event_write_check,
 };
 
 fn scheduler_json() -> Value {
@@ -60,6 +60,7 @@ fn review_json() -> Value {
         "grade": 3,
         "guessed": false,
         "focus_lapses": [{"lost_ms": 120, "regained_ms": 130}, {"lost_ms": 290}],
+        "overlays": [{"what": "card-detail", "opened_ms": 255, "on_screen_ms": 258, "closed_ms": 280}],
         "scheduler": scheduler_json(),
         "client": {"name": "shuhari-cli", "version": "0.1.0"},
         "scripted": true
@@ -102,6 +103,10 @@ fn abandoned_json() -> Value {
         "answer_shown_ms": 250,
         "abandoned_received_ms": 400,
         "focus_lapses": [],
+        "overlays": [
+            {"what": "card-detail", "opened_ms": 260, "closed_ms": 270},
+            {"what": "card-detail", "opened_ms": 300, "on_screen_ms": 310}
+        ],
         "scheduler": scheduler_json()
     })
 }
@@ -615,6 +620,7 @@ fn nested_objects_keep_unknown_fields_as_exact_text() {
     for (anchor, field) in [
         ("\"card_ord\":0", r#""template_hash":1e400"#),
         ("\"regained_ms\":130", r#""cause":"blur""#),
+        ("\"closed_ms\":280", r#""pane":"history""#),
         (
             "\"predicted_recall\":0.5",
             r#""score":-0.10000000000000000555"#,
@@ -630,6 +636,7 @@ fn nested_objects_keep_unknown_fields_as_exact_text() {
     };
     assert_eq!(parsed.content.extra.get("template_hash"), Some("1e400"));
     assert_eq!(parsed.focus_lapses[0].extra.get("cause"), Some("\"blur\""));
+    assert_eq!(parsed.overlays[0].extra.get("pane"), Some("\"history\""));
     assert_eq!(
         parsed.scheduler.candidates[1].extra.get("score"),
         Some("-0.10000000000000000555")
@@ -715,6 +722,9 @@ fn every_field_of_the_first_version_is_required_unless_absence_means_something()
     // Fields that may be absent: their absence carries meaning (a new-card pick has no rank, a stuck press no grade).
     let optional = [
         "regained_ms",
+        "overlays",
+        "on_screen_ms",
+        "closed_ms",
         "client",
         "scripted",
         "new_available",
@@ -923,6 +933,173 @@ fn review_rules_are_the_writers_and_the_reader_loads_what_breaks_them() {
 }
 
 #[test]
+fn overlays_round_trip_and_an_event_without_them_writes_back_text_without_them() {
+    let review = review_typed(&review_json());
+    assert_eq!(
+        review.overlays,
+        vec![EventOverlay {
+            what: EventOverlayWhat::CardDetail,
+            opened_ms: 255,
+            on_screen_ms: Some(258),
+            closed_ms: Some(280),
+            extra: Default::default(),
+        }]
+    );
+    let EventBody::ReviewAbandoned(abandoned) =
+        EventBody::parse(EventReviewAbandoned::KIND, &abandoned_json().to_string()).unwrap()
+    else {
+        panic!("an abandoned review")
+    };
+    assert_eq!(
+        abandoned
+            .overlays
+            .iter()
+            .map(|overlay| (overlay.opened_ms, overlay.on_screen_ms, overlay.closed_ms))
+            .collect::<Vec<_>>(),
+        vec![(260, None, Some(270)), (300, Some(310), None)],
+        "one closed before it was on screen, one still open as the card was taken down"
+    );
+    // Written before overlays existed, or with none: none read and none written back, the text otherwise exactly that of the same event with them.
+    for (kind, json) in [
+        (EventReview::KIND, review_json()),
+        (EventReview::KIND, review_stuck_json()),
+        (EventReviewAbandoned::KIND, abandoned_json()),
+    ] {
+        let with = rewrite(kind, &json.to_string());
+        let start = with.find(",\"overlays\":[").unwrap();
+        let end = start + with[start..].find(']').unwrap() + 1;
+        let expected = format!("{}{}", &with[..start], &with[end..]);
+        let mut without = json.clone();
+        without.as_object_mut().unwrap().remove("overlays");
+        let written = rewrite(kind, &without.to_string());
+        assert_eq!(written, expected, "{kind}");
+        assert_eq!(rewrite(kind, &written), written, "{kind}");
+    }
+}
+
+/// A review (graded, or with `stuck`, a stuck press taken down before Continue) or a card taken down after Show answer, with `overlays`.
+fn with_overlays(kind: &str, overlays: Value) -> Value {
+    let mut json = if kind == EventReviewAbandoned::KIND {
+        abandoned_json()
+    } else {
+        review_json()
+    };
+    if kind == "stuck" {
+        json = review_stuck_json();
+        for field in ["continued_ms", "continued_received_ms"] {
+            json.as_object_mut().unwrap().remove(field);
+        }
+    }
+    json["overlays"] = overlays;
+    json
+}
+
+#[test]
+fn overlay_rules_are_the_writers_and_the_reader_loads_what_breaks_them() {
+    let card = |opened: i64, on_screen: Option<i64>, closed: Option<i64>| {
+        let mut overlay = json!({"what": "card-detail", "opened_ms": opened});
+        if let Some(on_screen) = on_screen {
+            overlay["on_screen_ms"] = json!(on_screen);
+        }
+        if let Some(closed) = closed {
+            overlay["closed_ms"] = json!(closed);
+        }
+        overlay
+    };
+    let review = EventReview::KIND;
+    let abandoned = EventReviewAbandoned::KIND;
+    let kind_of = |case: &str| if case == abandoned { abandoned } else { review };
+    let accepted = [
+        (
+            review,
+            json!([card(260, Some(260), Some(270)), card(270, None, Some(270))]),
+        ),
+        (
+            "stuck",
+            json!([card(260, None, Some(270)), card(280, Some(290), None)]),
+        ),
+        (abandoned, json!([card(260, Some(270), None)])),
+    ];
+    for (case, overlays) in accepted {
+        let json = with_overlays(case, overlays);
+        assert!(written_ok(kind_of(case), &json), "{case}: {json}");
+    }
+    let refused = [
+        (
+            "out of order",
+            review,
+            json!([card(270, None, Some(280)), card(260, None, Some(265))]),
+        ),
+        (
+            "overlapping",
+            review,
+            json!([card(260, None, Some(280)), card(270, None, Some(290))]),
+        ),
+        (
+            "closed before opened",
+            review,
+            json!([card(270, None, Some(260))]),
+        ),
+        (
+            "on screen before opened",
+            review,
+            json!([card(260, Some(250), Some(270))]),
+        ),
+        (
+            "on screen after closed",
+            review,
+            json!([card(260, Some(280), Some(270))]),
+        ),
+        (
+            "on screen before opened, still open",
+            abandoned,
+            json!([card(260, Some(250), None)]),
+        ),
+        (
+            "open but not last",
+            abandoned,
+            json!([card(260, None, None), card(270, None, Some(280))]),
+        ),
+        (
+            "open on a graded review",
+            review,
+            json!([card(260, None, None)]),
+        ),
+        (
+            "open on a continued review",
+            "continued",
+            json!([card(260, None, None)]),
+        ),
+    ];
+    for (what, case, overlays) in refused {
+        let json = if case == "continued" {
+            let mut json = review_stuck_json();
+            json["overlays"] = overlays;
+            json
+        } else {
+            with_overlays(case, overlays)
+        };
+        let kind = kind_of(case);
+        writer_refuses(kind, json.clone());
+        assert!(
+            EventBody::parse(kind, &json.to_string()).is_ok(),
+            "{what}: the reader loads it"
+        );
+    }
+    // Over a card taken down before its answer was shown.
+    let mut unrevealed = abandoned_json();
+    let object = unrevealed.as_object_mut().unwrap();
+    object.insert("answer_shown".to_string(), json!(false));
+    for field in ["reveal_ms", "reveal_received_ms", "answer_shown_ms"] {
+        object.remove(field);
+    }
+    writer_refuses(abandoned, unrevealed.clone());
+    assert!(EventBody::parse(abandoned, &unrevealed.to_string()).is_ok());
+    unrevealed.as_object_mut().unwrap().remove("overlays");
+    assert!(written_ok(abandoned, &unrevealed));
+}
+
+#[test]
 fn other_rules_are_the_writers_and_the_reader_loads_what_breaks_them() {
     let mut fit_with_file = model_fit_json();
     fit_with_file["source"] = json!("fit");
@@ -1047,6 +1224,7 @@ fn other_rules_are_the_writers_and_the_reader_loads_what_breaks_them() {
         "reveal_ms",
         "reveal_received_ms",
         "answer_shown_ms",
+        "overlays",
     ] {
         object.remove(field);
     }
@@ -1064,6 +1242,7 @@ fn vocabulary_a_later_version_adds_loads_and_is_written_back_unchanged() {
     review["scheduler"]["candidates"][1]["reason"] = json!("withheld");
     review["scheduler"]["due_order"] = json!("random");
     review["scheduler"]["anomalies"][0]["kind"] = json!("device-clock-skew");
+    review["overlays"][0]["what"] = json!("hint");
     let mut fit = model_fit_json();
     fit["source"] = json!("remote");
     fit["model"] = json!("fsrs-8");
@@ -1105,6 +1284,13 @@ fn vocabulary_a_later_version_adds_loads_and_is_written_back_unchanged() {
     let mut candidate = review_json();
     candidate["scheduler"]["candidates"][1]["reason"] = json!("withheld");
     writer_refuses(EventReview::KIND, candidate);
+    assert_eq!(
+        parsed.overlays[0].what,
+        EventOverlayWhat::Other("hint".to_string())
+    );
+    let mut overlay = review_json();
+    overlay["overlays"][0]["what"] = json!("hint");
+    writer_refuses(EventReview::KIND, overlay);
 }
 
 #[test]

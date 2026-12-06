@@ -105,7 +105,9 @@ fn answer(
     session
         .review_reveal(EventRevealButton::Show, 2, vec![])
         .unwrap();
-    session.review_grade(grade, guessed, 3, 4, vec![]).unwrap();
+    session
+        .review_grade(grade, guessed, 3, 4, vec![], Vec::new())
+        .unwrap();
     (
         card_id_anki_parse(&presented.card_id).unwrap(),
         session.review_last().unwrap().to_string(),
@@ -122,7 +124,7 @@ fn stuck(scene: &SessionScene, session: &mut Session, next: SessionNext) -> Stri
     session
         .review_reveal(EventRevealButton::Stuck, 2, vec![])
         .unwrap();
-    session.review_continue(3, 4, vec![]).unwrap();
+    session.review_continue(3, 4, vec![], Vec::new()).unwrap();
     session.review_last().unwrap().to_string()
 }
 
@@ -338,7 +340,7 @@ fn a_script_s_review_counts_nowhere_and_an_abandoned_showing_only_in_time() {
     };
     session.review_shown(1).unwrap();
     scene.clock.advance(7_000);
-    session.review_abandon(None, vec![]).unwrap();
+    session.review_abandon(None, vec![], Vec::new()).unwrap();
     let stats = stats_all(&mut session);
     let shuhari = kinds(&stats, StatsSource::Shuhari);
     assert_eq!(counts(shuhari), [0; 5]);
@@ -525,7 +527,7 @@ fn the_rolling_day_is_the_study_home_counts() {
     };
     session.review_shown(1).unwrap();
     scene.clock.advance(9_000);
-    session.review_abandon(None, vec![]).unwrap();
+    session.review_abandon(None, vec![], Vec::new()).unwrap();
     scene.clock.step_set(0);
     let stats = stats_all(&mut session);
     let now_ms = scene.clock.peek();
@@ -945,7 +947,7 @@ fn a_showing_between_two_reviews_takes_the_phase_of_the_next() {
     };
     session.review_shown(1).unwrap();
     scene.clock.advance(7_000);
-    session.review_abandon(None, vec![]).unwrap();
+    session.review_abandon(None, vec![], Vec::new()).unwrap();
     // A card taken down waits out the re-show gap.
     scene.clock.advance(10 * MINUTE_MS);
     let next = session.review_next().unwrap();
