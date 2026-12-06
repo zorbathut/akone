@@ -16,7 +16,7 @@
 //
 // Script `deck:package=<absolute path>:import=<absolute path>`: the deck import on the Collection page, on a scratch store with the collection `import=` names imported and its Turkish deck handed over, run by `scripts/selfdrive-deck.sh` on the scene `selfdrive_scene_deck_write` writes: the package's path typed in (the script never opens the file dialog); Preview, the plan with the cards the file lacks and the box to remove them; the box ticked, the plan previewed again with them removed; Import, the result; then an Anki import of the collection, which the core refuses over the deck import, the refusal with the button that replaces everything; that button, the Anki import in force again. Each import is written to the store, so run it on a scratch store.
 //
-// Script `browse`: the Browse screen, run by `scripts/selfdrive-browse.sh` on the scene `selfdrive_scene_browse_write` writes (the stage4 scene, its learned card with a picture on its back and the only card due, and 30 more cards in the Default deck, not handed over), imported, its Turkish deck handed over and the library's defaults in use. Start, which must put up the learned card, and answer it Good, so that it has Shuhari's history beside Anki's; back to Home; Browse cards, every card listed; a search typed; the learned card chosen, in full with its picture and history; Escape back to the listing, Escape in the search box clearing it, Escape back to Home; the window made phone-width, Browse cards again, the listing, the learned card in its place, and back. The review is written to the store, so run it on a scratch store.
+// Script `browse`: the Browse screen, run by `scripts/selfdrive-browse.sh` on the scene `selfdrive_scene_browse_write` writes (the stage4 scene, its learned card with a picture on its back and the only card due, and 30 more cards in the Default deck, not handed over), imported, its Turkish deck handed over and the library's defaults in use. Start, which must put up the learned card; on its answer, Ctrl+F opens the card's view (the card in full over the review screen, its first paint reported, the focus in it, the footer out of reach), snapped, then Escape closes it, the same frame and the answer still up, snapped; answer it Good, so that it has Shuhari's history beside Anki's; back to Home; Browse cards, every card listed; a search typed; the learned card chosen, in full with its picture and history; Escape back to the listing, Escape in the search box clearing it, Escape back to Home; the window made phone-width, Browse cards again, the listing, the learned card in its place, and back; at phone width, a new card (New card, or Start where it puts one up), its answer and the card's view over it, snapped, closed by Back, and Back again, which takes the card down. The reviews are written to the store, so run it on a scratch store.
 
 // Script `stats`: the Statistics screen, run by `scripts/selfdrive-stats.sh` on the store `selfdrive_scene_stats_write` writes (up to a year of Anki history in the Turkish deck and its subdeck Fiiller, handed over four weeks ago, and a Shuhari sitting a day since that left a backlog, under the library's defaults). Statistics from Home, the whole collection, snapped a screenful at a time; the cards over time snapped, a year and then all of it with a bar's tooltip by hover; the backlog snapped; a few more of its choices made (time rather than count, a year of reviews, inactive cards apart, every interval, the year before in the calendar) and a bar's tooltip by hover; the subdeck chosen; Escape back to Home; the window made phone-width, Statistics again, snapped a screenful at a time and the cards over time on their own (a year, then all of it), a bar's tooltip by a tap, and Back. Fails if the page is wider than the window, or a tooltip does not show. Writes nothing, but opening the app may (a backup at close), so run it on a scratch store.
 
@@ -351,7 +351,8 @@ export async function selfdriveRun(scriptText: string, deps: SelfdriveDeps): Pro
       return `home ${app.model.homePage}; outlook ${app.model.status?.outlook.kind ?? "none"}; notices ${app.model.notices.length}`;
     }
     const card = at.kind === "question" || at.kind === "answer" ? ` ${at.card.card_id}` : at.kind === "undo" ? ` previous ${at.previous.card_id}` : "";
-    return `review ${at.kind}${card}; actions ${app.model.review?.actions.map((action) => action.kind).join(",")}`;
+    const viewer = at.kind === "answer" && at.viewer !== undefined ? `; card's view ${at.viewer.detail.kind}` : "";
+    return `review ${at.kind}${card}${viewer}; actions ${app.model.review?.actions.map((action) => action.kind).join(",")}`;
   }
 
   function element(selector: string): HTMLElement {
@@ -375,6 +376,12 @@ export async function selfdriveRun(scriptText: string, deps: SelfdriveDeps): Pro
   function key(key: string): void {
     log(`key ${JSON.stringify(key)}`);
     window.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  }
+
+  /** `key` with Ctrl held. */
+  function keyCtrl(key: string): void {
+    log(`key Ctrl+${key}`);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey: true, bubbles: true }));
   }
 
   function fill(field: string, value: string): void {
@@ -1000,6 +1007,72 @@ export async function selfdriveRun(scriptText: string, deps: SelfdriveDeps): Pro
     await snap("anki-replaced");
   }
 
+  /** On an answer up, opens the card's view by its chord, checks it has the card in full and the focus, with the card frame and the footer out of reach, snaps it as `name`, and closes it by `closing`, checking the same frame and the answer are up again. */
+  async function viewerShow(name: string, closing: "escape" | "back"): Promise<void> {
+    const answerUp = () => {
+      const at = review();
+      return idle() && at?.kind === "answer" && reviewStateLive(at);
+    };
+    const viewerOpen = () => {
+      const at = review();
+      return at?.kind === "answer" && at.viewer !== undefined;
+    };
+    const generation = frameGeneration();
+    const card = cardId();
+    keyCtrl("f");
+    await waitFor("the card's view with the card in full", () => {
+      const at = review();
+      return (
+        at?.kind === "answer" &&
+        at.viewer?.detail.kind === "ready" &&
+        at.viewer.onScreenMs !== undefined &&
+        document.querySelectorAll("[data-review-viewer] iframe").length === 2
+      );
+    });
+    const paintMs = () => {
+      const at = review();
+      return at?.kind === "answer" && at.viewer?.onScreenMs !== undefined ? at.viewer.onScreenMs - at.viewer.openedMs : "?";
+    };
+    const viewer = element("[data-review-viewer]");
+    if (!viewer.contains(document.activeElement)) {
+      throw new Error(`the card's view does not have the focus (${document.activeElement?.tagName})`);
+    }
+    for (const selector of [".card-area", "main.review > footer"]) {
+      if (!element(selector).inert) {
+        throw new Error(`${selector} is not out of reach under the card's view`);
+      }
+    }
+    if (element('[data-action="back"]').closest("[inert]") !== null) {
+      throw new Error("the header's Back is out of reach under the card's view");
+    }
+    // Time for the frames to load the pictures and paint.
+    await sleep(1_500);
+    const body = element("[data-review-viewer] .viewer-body");
+    if (body.scrollWidth > body.clientWidth || document.documentElement.scrollWidth > document.documentElement.clientWidth) {
+      const edge = body.getBoundingClientRect().left + body.clientWidth;
+      const wide = [...body.querySelectorAll("*")]
+        .filter((inner) => inner.getBoundingClientRect().right > edge + 0.5)
+        .map((inner) => `${inner.tagName.toLowerCase()}.${inner.className} right ${inner.getBoundingClientRect().right.toFixed(1)}`)
+        .slice(0, 8);
+      throw new Error(
+        `the card's view is wider than the window: body ${body.scrollWidth} px in ${body.clientWidth} px, page ${document.documentElement.scrollWidth} px in ${document.documentElement.clientWidth} px; past its edge ${edge.toFixed(1)}: ${wide.join("; ")}`,
+      );
+    }
+    log(
+      `card's view: state ${document.querySelector("[data-review-viewer] [data-browse-state]")?.textContent?.trim()}; history ${document.querySelector("[data-review-viewer] [data-browse-history]")?.getAttribute("data-browse-history") ?? "no"} entries; first painted ${paintMs()} ms after it opened`,
+    );
+    await snap(name);
+    if (closing === "escape") {
+      key("Escape");
+    } else {
+      await click("back");
+    }
+    await waitFor("the answer again, the card's view closed", () => answerUp() && !viewerOpen() && document.querySelector("[data-review-viewer]") === null);
+    if (frameGeneration() !== generation || cardId() !== card) {
+      throw new Error(`closing the card's view changed the card up: frame ${generation} → ${frameGeneration()}, card ${card} → ${cardId()}`);
+    }
+  }
+
   /** The `browse` script (see the top of this file). */
   async function browseRun(): Promise<void> {
     const learned = "anki:1710000000001";
@@ -1041,6 +1114,8 @@ export async function selfdriveRun(scriptText: string, deps: SelfdriveDeps): Pro
     }
     key(" ");
     await waitFor("the answer on screen", answerLoaded("show"));
+    await viewerShow("review-viewer", "escape");
+    await snap("review-viewer-closed");
     key("3");
     await waitFor("the review written", () => idle() && review()?.kind !== "answer");
     await click("back");
@@ -1097,6 +1172,14 @@ export async function selfdriveRun(scriptText: string, deps: SelfdriveDeps): Pro
     await click("browse-list");
     await waitFor("the listing without a card", () => browse()?.detail === undefined && listed("")());
     await click("browse-back");
+    await waitFor("the home screen", homeReady);
+    // Start puts up a new card itself when nothing else is ready, and Home then offers no New card beside it.
+    await click(document.querySelector('[data-action="new-card"]') === null ? "start" : "new-card");
+    await waitFor("a question on screen", questionShown);
+    key(" ");
+    await waitFor("the answer on screen", answerLoaded("show"));
+    await viewerShow("review-viewer-phone", "back");
+    await click("back");
     await waitFor("the home screen", homeReady);
   }
 
