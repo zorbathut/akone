@@ -511,7 +511,4 @@ const shownYear = $derived(years === undefined ? undefined : (calendarYear ?? ye
     font-size: 0.8em;
     color: var(--muted);
   }
-  .error {
-    color: var(--error-fg);
-  }
 </style>

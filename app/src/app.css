@@ -142,6 +142,10 @@ td {
   color: var(--muted);
 }
 
+.error {
+  color: var(--error-fg);
+}
+
 code {
   font-size: 0.9em;
 }
