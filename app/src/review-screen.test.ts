@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CommandName, Commands, MediaSound, ReviewCard, ReviewNext, ReviewPreviousCard } from "./generated/ipc";
+import type { BrowseCard, CommandName, Commands, MediaSound, ReviewCard, ReviewNext, ReviewPreviousCard } from "./generated/ipc";
 import { INDICATOR_ESTIMATE_MARK } from "./home-model";
 import { ErrorCommand } from "./ipc";
 import {
@@ -10,6 +10,7 @@ import {
   type ReviewState,
   type ReviewStateQuestion,
   type ReviewView,
+  type ReviewViewer,
   reviewActionId,
   reviewActionLabel,
   reviewActionPressed,
@@ -24,8 +25,10 @@ import {
   reviewPreviousText,
   reviewReasonText,
   reviewStateIndicator,
+  reviewViewerChord,
   timerDue,
 } from "./review-screen";
+import { browseCardFixture } from "./test-support/browse";
 import { indicatorReviewingFixture } from "./test-support/indicator";
 
 type Call = { readonly name: CommandName; readonly request: unknown };
@@ -268,6 +271,8 @@ describe("what the review screen draws", () => {
     guessed: false,
     after: "next",
     onScreen,
+    overlays: [],
+    viewer: undefined,
   });
 
   it("draws a live view as it is, the buttons that apply working unless a step runs", () => {
@@ -372,10 +377,12 @@ describe("review actions", () => {
       guessed: false,
       after: "next",
       onScreen: false,
+      overlays: [],
+      viewer: undefined,
     };
     expect(allowed(answer, false).map(reviewActionId)).toEqual(["back"]);
     const answerUp: ReviewState = { ...answer, answerShownMs: 5, onScreen: true };
-    expect(allowed(answerUp, true).map(reviewActionId)).toEqual(["grade-1", "grade-2", "grade-3", "grade-4", "last", "guess", "undo", "back"]);
+    expect(allowed(answerUp, true).map(reviewActionId)).toEqual(["grade-1", "grade-2", "grade-3", "grade-4", "last", "guess", "undo", "back", "viewer-open"]);
     expect(reviewKeyEventAction(allowed(answerUp, false), key("g", 0))).toEqual({ kind: "guess" });
     expect(reviewKeyEventAction(allowed(answerUp, false), key(" ", 0)), "space does not grade").toBeUndefined();
     expect(reviewKeyEventAction(allowed(answerUp, false), key("r", 0)), "no sound to replay").toBeUndefined();
@@ -384,7 +391,7 @@ describe("review actions", () => {
     ]);
     expect(allowed({ ...question, onScreen: false }, true).map(reviewActionId), "likewise a question").toEqual(["back"]);
     const stuck: ReviewState = { ...answer, button: "stuck", answerShownMs: 5, onScreen: true, sounds: [sound("a.mp3")] };
-    expect(allowed(stuck, false).map(reviewActionId), "a stuck press cannot be a guess").toEqual(["continue", "last", "replay", "back"]);
+    expect(allowed(stuck, false).map(reviewActionId), "a stuck press cannot be a guess").toEqual(["continue", "last", "replay", "back", "viewer-open"]);
     expect(reviewKeyEventAction(allowed(stuck, false), key("g", 0))).toBeUndefined();
     expect(reviewKeyEventAction(allowed(stuck, false), key("Enter", 0))).toEqual({ kind: "continue" });
     const nothing: ReviewState = {
@@ -411,6 +418,8 @@ describe("review actions", () => {
       guessed: false,
       after: "next",
       onScreen: true,
+      overlays: [],
+      viewer: undefined,
     };
     const nothing: ReviewState = {
       kind: "nothing",
@@ -450,6 +459,7 @@ describe("review actions", () => {
       "undo:request",
       "replay:request",
       "back:back",
+      "viewer-open:viewer",
     ]);
     expect(roles({ ...answer, button: "stuck" })).toEqual([
       "continue:response",
@@ -459,6 +469,23 @@ describe("review actions", () => {
       "undo:request",
       "replay:request",
       "back:back",
+      "viewer-open:viewer",
+    ]);
+    expect(
+      roles({ ...answer, viewer: { openedMs: 1, detail: { kind: "loading" }, onScreenMs: undefined } }),
+      "the view's opening gives way to its Close",
+    ).toEqual([
+      "grade-1:response",
+      "grade-2:response",
+      "grade-3:response",
+      "grade-4:response",
+      "new-next:toggle",
+      "last:toggle",
+      "guess:toggle",
+      "undo:request",
+      "replay:request",
+      "back:back",
+      "viewer-close:viewer",
     ]);
     expect(roles(undo)).toEqual([
       "correct-1:response",
@@ -487,15 +514,17 @@ describe("review actions", () => {
       guessed: false,
       after: "next",
       onScreen: true,
+      overlays: [],
+      viewer: undefined,
     };
     expect(reviewKeyEventAction(reviewActions(answerUp, false), key(" ", 0)), "Space is not bound on Show's answer").toBeUndefined();
-    expect(reviewKeyTaken(reviewActions(answerUp, false), key(" ", 0))).toBe(true);
+    expect(reviewKeyTaken(answerUp, reviewActions(answerUp, false), key(" ", 0))).toBe(true);
     expect(reviewKeyEventAction(reviewActions(questionUp, false), key("Enter", 0)), "Enter is not bound on a question").toBeUndefined();
-    expect(reviewKeyTaken(reviewActions(questionUp, false), key("Enter", 0))).toBe(true);
-    expect(reviewKeyTaken([], key(" ", 0, { shiftKey: true })), "nor with a modifier, nor where nothing is offered").toBe(true);
-    expect(reviewKeyTaken(reviewActions(answerUp, false), key("3", 0))).toBe(true);
-    expect(reviewKeyTaken(reviewActions(answerUp, false), key("x", 0))).toBe(false);
-    expect(reviewKeyTaken(reviewActions(answerUp, false), key("u", 0)), "undo not offered").toBe(false);
+    expect(reviewKeyTaken(questionUp, reviewActions(questionUp, false), key("Enter", 0))).toBe(true);
+    expect(reviewKeyTaken({ kind: "loading" }, [], key(" ", 0, { shiftKey: true })), "nor with a modifier, nor where nothing is offered").toBe(true);
+    expect(reviewKeyTaken(answerUp, reviewActions(answerUp, false), key("3", 0))).toBe(true);
+    expect(reviewKeyTaken(answerUp, reviewActions(answerUp, false), key("x", 0))).toBe(false);
+    expect(reviewKeyTaken(answerUp, reviewActions(answerUp, false), key("u", 0)), "undo not offered").toBe(false);
   });
 
   it("ignore a held key's repeats and a key pressed with a modifier", () => {
@@ -541,6 +570,8 @@ describe("guesses and new cards", () => {
     guessed: false,
     after: "next",
     onScreen: true,
+    overlays: [],
+    viewer: undefined,
   };
 
   it("call the second reveal button New to me on a new card's first showing, the same stuck press by the same key", () => {
@@ -1697,5 +1728,335 @@ describe("after a review", () => {
     await graded(s, 10, nothing(5_000_000));
     expect(reviewStateIndicator(state(s.controller))).toEqual(NOTHING_INDICATOR);
     expect(reviewStateIndicator({ kind: "loading" })).toBeUndefined();
+  });
+});
+
+/** An opening of the card's view from 3_000 to 3_500, closed before the card in full was painted. */
+const CLOSED_BEFORE_PAINTED = { what: "card-detail", opened_ms: 3_000, on_screen_ms: undefined, closed_ms: 3_500 };
+
+describe("the card's view", () => {
+  const ctrlF = (timeStamp: number, extra: Partial<ReviewKeyEvent> = {}) => key("f", timeStamp, { ctrlKey: true, ...extra });
+
+  /** Shows the first card's answer by `button`, its frame on screen at 2_500. */
+  async function answerShown(s: Scene, button: "show" | "stuck" = "show"): Promise<void> {
+    await questionShown(s, 1_000);
+    s.core.queue("review_reveal", ANSWER);
+    await s.controller.key(key(button === "show" ? " " : "s", 2_000));
+    await loaded(s, 2_500);
+  }
+
+  function viewer(controller: ReviewController): ReviewViewer | undefined {
+    const at = state(controller);
+    return at.kind === "answer" ? at.viewer : undefined;
+  }
+
+  /** Lets every pending promise settle. */
+  const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+  /** A `browse_card` answer the test hands over when it chooses. */
+  function deferred() {
+    let resolve: (card: BrowseCard) => void = () => undefined;
+    let reject: (error: unknown) => void = () => undefined;
+    const responder: Responder = () =>
+      new Promise<BrowseCard>((ok, fail) => {
+        resolve = ok;
+        reject = fail;
+      });
+    return { responder, resolve: (card: BrowseCard) => resolve(card), reject: (error: unknown) => reject(error) };
+  }
+
+  it("is the chord Ctrl+F or Cmd+F alone: not with Shift, Alt or both, nor a bare f", () => {
+    expect(reviewViewerChord(ctrlF(0))).toBe(true);
+    expect(reviewViewerChord(ctrlF(0, { key: "F" })), "caps lock").toBe(true);
+    expect(reviewViewerChord(key("f", 0, { metaKey: true }))).toBe(true);
+    expect(reviewViewerChord(ctrlF(0, { repeat: true })), "held, still the chord (taken, opening nothing)").toBe(true);
+    expect(reviewViewerChord(ctrlF(0, { shiftKey: true }))).toBe(false);
+    expect(reviewViewerChord(ctrlF(0, { metaKey: true }))).toBe(false);
+    expect(reviewViewerChord(ctrlF(0, { altKey: true }))).toBe(false);
+    expect(reviewViewerChord(key("f", 0))).toBe(false);
+  });
+
+  it("takes the chord from the browser in every state, so that no find bar opens", () => {
+    const states: ReviewState[] = [
+      { kind: "loading" },
+      { kind: "failed" },
+      { kind: "nothing", nextAtMs: undefined, newAvailable: 0, learners: NOTHING_LEARNERS, intake: NOTHING_INTAKE, indicator: NOTHING_INDICATOR },
+      { kind: "question", card: card(1), frame: { document: "", generation: 1 }, shown: true, onScreen: true, guessed: false, after: "next" },
+    ];
+    for (const at of states) {
+      expect(reviewKeyTaken(at, reviewActions(at, true), ctrlF(0)), at.kind).toBe(true);
+      expect(reviewKeyTaken(at, reviewActions(at, true), ctrlF(0, { shiftKey: true })), `${at.kind}: not Ctrl+Shift+F`).toBe(false);
+    }
+  });
+
+  it("opens on an answer, of Show answer and of I'm stuck alike, with the card in full, stopping the answer's sounds", async () => {
+    for (const button of ["show", "stuck"] as const) {
+      const s = scene();
+      await answerShown(s, button);
+      const stopsBefore = s.stops();
+      s.core.queue("browse_card", () => browseCardFixture({ card_id: "anki:1" }));
+      await s.controller.key(ctrlF(3_000));
+      expect(viewer(s.controller)?.openedMs, button).toBe(3_000);
+      expect(s.stops(), "the sounds playing are stopped").toBeGreaterThan(stopsBefore);
+      expect(s.core.named("browse_card")).toEqual([{ card_id: "anki:1" }]);
+      await s.controller.idle();
+      await Promise.resolve();
+      expect(viewer(s.controller)?.detail).toEqual({ kind: "ready", card: browseCardFixture({ card_id: "anki:1" }) });
+      expect(s.controller.view().busy, "the card loads outside any step").toBe(false);
+    }
+  });
+
+  it("does nothing on a question, in the undo view, while loading, on the nothing-due screen, while a step runs, or for a held chord", async () => {
+    const s = scene();
+    s.core.queue("review_next", presented(1));
+    const starting = s.controller.start({ newCard: false });
+    await s.controller.key(ctrlF(500));
+    await starting;
+    await loaded(s, 1_000);
+    await s.controller.key(ctrlF(1_100));
+    expect(state(s.controller).kind).toBe("question");
+    s.core.queue("review_reveal", ANSWER);
+    await s.controller.key(key(" ", 2_000));
+    await s.controller.key(ctrlF(2_100));
+    expect(viewer(s.controller), "the answer not yet on screen").toBeUndefined();
+    await loaded(s, 2_500);
+    await s.controller.key(ctrlF(2_600, { repeat: true }));
+    expect(viewer(s.controller), "a held chord's repeat").toBeUndefined();
+    let arrive: (value: unknown) => void = () => undefined;
+    s.core.queue("review_grade", () => new Promise((resolve) => (arrive = resolve)));
+    s.core.queue("review_next", nothing(5_000_000));
+    const grading = s.controller.key(key("3", 3_000));
+    await s.controller.key(ctrlF(3_100));
+    expect(viewer(s.controller), "while the grade's step runs").toBeUndefined();
+    arrive(written("review"));
+    await grading;
+    expect(state(s.controller).kind).toBe("nothing");
+    await s.controller.key(ctrlF(4_000));
+    s.core.queue("review_previous", PREVIOUS_ANSWER);
+    await s.controller.key(key("u", 4_100));
+    await loaded(s, 4_200);
+    await s.controller.key(ctrlF(4_300));
+    expect(state(s.controller).kind).toBe("undo");
+    expect(s.core.named("browse_card")).toEqual([]);
+  });
+
+  it("while open offers only closing it: the grades are drawn disabled and their keys send nothing, Space and Enter are left to the view", async () => {
+    const s = scene();
+    await answerShown(s);
+    s.core.queue("browse_card", () => browseCardFixture());
+    await s.controller.key(ctrlF(3_000));
+    const view = s.controller.view();
+    expect(view.actions.map(reviewActionId)).toEqual(["back", "viewer-close"]);
+    expect(
+      reviewDrawn(view)
+        .buttons.filter((button) => button.enabled)
+        .map((button) => reviewActionId(button.action)),
+    ).toEqual(["back", "viewer-close"]);
+    const up = state(s.controller);
+    if (up.kind !== "answer") {
+      throw new Error(`the answer is not up but ${up.kind}`);
+    }
+    const ids = (buttons: readonly ReviewButton[]) => buttons.map((button) => reviewActionId(button.action));
+    expect(ids(reviewDrawn(view).buttons), "the buttons under it are the answer's").toEqual([
+      ...ids(reviewButtons({ ...up, viewer: undefined }, false)).filter((id) => id !== "viewer-open"),
+      "viewer-close",
+    ]);
+    const grades = reviewDrawn(view).buttons.filter((button) => button.action.kind === "grade");
+    expect(grades.map((button) => [reviewActionId(button.action), button.enabled])).toEqual([
+      ["grade-1", false],
+      ["grade-2", false],
+      ["grade-3", false],
+      ["grade-4", false],
+    ]);
+    for (const pressed of ["1", "2", "3", "4"]) {
+      await s.controller.key(key(pressed, 3_100));
+    }
+    expect(s.core.named("review_grade"), "no grade key grades").toEqual([]);
+    for (const pressed of [" ", "Enter"]) {
+      expect(reviewKeyTaken(view.state, view.actions, key(pressed, 0)), pressed).toBe(false);
+      await s.controller.key(key(pressed, 3_100));
+    }
+    expect(reviewKeyTaken(view.state, view.actions, key("Escape", 0))).toBe(true);
+    expect(
+      s.core.names().filter((name) => name !== "browse_card"),
+      "nor Space or Enter anything",
+    ).toEqual(["review_next", "review_shown", "review_reveal"]);
+    expect(viewer(s.controller)).toBeDefined();
+  });
+
+  it("closes by Escape, its Close and Back alike, never taking the card down, the same frame left on screen with the grades live", async () => {
+    for (const closing of ["escape", "close", "back"] as const) {
+      const s = scene();
+      await answerShown(s);
+      const generation = frameGeneration(s.controller);
+      s.core.queue("browse_card", () => browseCardFixture());
+      await s.controller.key(ctrlF(3_000));
+      if (closing === "escape") {
+        await s.controller.key(key("Escape", 4_000));
+      } else {
+        await s.controller.act({ kind: closing === "close" ? "viewer-close" : "back" }, 4_000);
+      }
+      expect(viewer(s.controller), closing).toBeUndefined();
+      expect(s.left(), closing).toBe(false);
+      expect(s.core.named("review_abandon"), closing).toEqual([]);
+      expect(frameGeneration(s.controller), `${closing}: no reload`).toBe(generation);
+      expect(s.controller.view().actions.map(reviewActionId)).toContain("grade-3");
+      expect(s.core.named("review_shown"), "no side reported shown again").toHaveLength(1);
+    }
+  });
+
+  it("sends each opening with the grade, the window away while it was open still a focus lapse", async () => {
+    const s = scene();
+    await answerShown(s);
+    s.core.queue("browse_card", () => browseCardFixture());
+    await s.controller.key(ctrlF(3_000));
+    await settle();
+    s.controller.viewerOnScreen(3_000, 3_050);
+    s.controller.focusChanged(true, 3_200);
+    s.controller.focusChanged(false, 3_300);
+    await s.controller.key(key("Escape", 4_000));
+    // Closed before its card in full was painted: no time on screen, and a paint reported after the close changes nothing.
+    s.core.queue("browse_card", () => browseCardFixture());
+    await s.controller.key(key("f", 5_000, { metaKey: true }));
+    await s.controller.act({ kind: "viewer-close" }, 5_500);
+    s.controller.viewerOnScreen(5_000, 5_600);
+    s.core.queue("review_next", presented(2));
+    await s.controller.key(key("3", 6_000));
+    expect(s.core.named("review_grade")).toEqual([
+      {
+        grade: 3,
+        guessed: false,
+        answer_shown_ms: 2_500,
+        answered_ms: 6_000,
+        focus_lapses: [{ lost_ms: 3_200, regained_ms: 3_300 }],
+        overlays: [
+          { what: "card-detail", opened_ms: 3_000, on_screen_ms: 3_050, closed_ms: 4_000 },
+          { what: "card-detail", opened_ms: 5_000, on_screen_ms: undefined, closed_ms: 5_500 },
+        ],
+      },
+    ]);
+    expect(viewer(s.controller), "the next card starts with none").toBeUndefined();
+  });
+
+  it("sends the openings with Continue after a stuck press, keeps them through a refused grade and the undo view", async () => {
+    const s = scene();
+    await answerShown(s, "stuck");
+    s.core.queue("browse_card", () => browseCardFixture());
+    await s.controller.key(ctrlF(3_000));
+    await s.controller.key(key("Escape", 3_500));
+    s.core.queue("review_continue", refused("user"));
+    await s.controller.key(key(" ", 4_000));
+    s.core.queue("review_next", presented(2));
+    await s.controller.key(key(" ", 4_500));
+    expect(s.core.named("review_continue"), "the refused press and its retry").toEqual([
+      { answer_shown_ms: 2_500, continued_ms: 4_000, focus_lapses: [], overlays: [CLOSED_BEFORE_PAINTED] },
+      { answer_shown_ms: 2_500, continued_ms: 4_500, focus_lapses: [], overlays: [CLOSED_BEFORE_PAINTED] },
+    ]);
+    const t = scene();
+    await questionShown(t, 1_000);
+    await stuckThenNext(t, 1_500, presented(2));
+    await loaded(t, 1_900);
+    t.core.queue("review_reveal", ANSWER);
+    await t.controller.key(key(" ", 2_000));
+    await loaded(t, 2_500);
+    t.core.queue("browse_card", () => browseCardFixture());
+    await t.controller.key(ctrlF(3_000));
+    await t.controller.key(key("Escape", 3_500));
+    t.core.queue("review_previous", PREVIOUS_ANSWER);
+    await t.controller.key(key("u", 4_000));
+    await loaded(t, 4_100);
+    await t.controller.act({ kind: "undo-leave" }, 4_200);
+    await loaded(t, 4_300);
+    t.core.queue("review_next", presented(3));
+    await t.controller.key(key("3", 5_000));
+    expect(t.core.named("review_grade")).toEqual([expect.objectContaining({ overlays: [CLOSED_BEFORE_PAINTED] })]);
+  });
+
+  it("records when the card in full was first painted: once, for the opening up, never while it loads or after it failed", async () => {
+    const s = scene();
+    await answerShown(s);
+    const loading = deferred();
+    s.core.queue("browse_card", loading.responder);
+    await s.controller.key(ctrlF(3_000));
+    s.controller.viewerOnScreen(3_000, 3_010);
+    expect(viewer(s.controller)?.onScreenMs, "still loading").toBeUndefined();
+    loading.resolve(browseCardFixture());
+    await settle();
+    s.controller.viewerOnScreen(2_000, 3_020);
+    expect(viewer(s.controller)?.onScreenMs, "another opening's").toBeUndefined();
+    s.controller.viewerOnScreen(3_000, 3_030);
+    s.controller.viewerOnScreen(3_000, 3_040);
+    expect(viewer(s.controller)?.onScreenMs, "the first paint only").toBe(3_030);
+    await s.controller.key(key("Escape", 3_500));
+    s.core.queue("browse_card", () => {
+      throw new ErrorCommand("browse_card", { kind: "user", code: "card-unknown", message: "no such card" });
+    });
+    await s.controller.key(ctrlF(4_000));
+    await settle();
+    s.controller.viewerOnScreen(4_000, 4_010);
+    expect(viewer(s.controller)?.onScreenMs, "a failure").toBeUndefined();
+  });
+
+  it("closing the window with it open takes the card down with the opening still open", async () => {
+    const s = scene();
+    await answerShown(s);
+    s.core.queue("browse_card", () => browseCardFixture());
+    await s.controller.key(ctrlF(3_000));
+    await settle();
+    s.controller.viewerOnScreen(3_000, 3_020);
+    await s.controller.close();
+    expect(s.core.named("review_abandon")).toEqual([
+      { answer_shown_ms: 2_500, focus_lapses: [], overlays: [{ what: "card-detail", opened_ms: 3_000, on_screen_ms: 3_020, closed_ms: undefined }] },
+    ]);
+  });
+
+  it("drops the card's answer once the view is closed, opened again, or the screen is done, and shows a failure in the view", async () => {
+    const s = scene();
+    await answerShown(s);
+    const first = deferred();
+    s.core.queue("browse_card", first.responder);
+    await s.controller.key(ctrlF(3_000));
+    await s.controller.key(key("Escape", 3_100));
+    first.resolve(browseCardFixture());
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(viewer(s.controller), "closed before it came").toBeUndefined();
+    const second = deferred();
+    const third = deferred();
+    s.core.queue("browse_card", second.responder, third.responder);
+    await s.controller.key(ctrlF(4_000));
+    await s.controller.key(key("Escape", 4_100));
+    await s.controller.key(ctrlF(4_200));
+    second.resolve(browseCardFixture({ deck: "stale" }));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(viewer(s.controller)?.detail, "an earlier opening's answer").toEqual({ kind: "loading" });
+    third.reject(new ErrorCommand("browse_card", { kind: "user", code: "card-unknown", message: "no such card" }));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(viewer(s.controller)?.detail).toEqual({ kind: "failed", message: "no such card" });
+    expect(s.errors, "the user's own failure is said in the view only").toEqual([]);
+
+    const t = scene();
+    await answerShown(t);
+    const late = deferred();
+    t.core.queue("browse_card", late.responder);
+    await t.controller.key(ctrlF(3_000));
+    await t.controller.close();
+    late.resolve(browseCardFixture());
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(viewer(t.controller)?.detail, "the screen was done").toEqual({ kind: "loading" });
+
+    const u = scene();
+    await answerShown(u);
+    u.core.queue("browse_card", () => {
+      throw new Error("a bug");
+    });
+    await u.controller.key(ctrlF(3_000));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(viewer(u.controller)?.detail).toMatchObject({ kind: "failed" });
+    expect(u.errors, "anything else is reported too").toHaveLength(1);
   });
 });

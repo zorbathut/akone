@@ -256,6 +256,55 @@ describe("the back key", () => {
   });
 });
 
+describe("the back key over the card's view", () => {
+  it("closes the view, and only then goes back from the review screen", async () => {
+    const s = scene(statusReady(), true);
+    await s.app.start();
+    s.answer("review_next", () => ({
+      kind: "presented",
+      card: {
+        card_id: "anki:1",
+        question_document: "question",
+        question_sounds: [],
+        pick: "review",
+        reason: "due",
+        predicted_recall: 0.8,
+        rank: 0,
+        ready: 1,
+        user_override: false,
+        new_available_other: 0,
+        indicator: indicatorReviewingFixture(),
+      },
+    }));
+    s.answer("review_shown", () => null);
+    s.answer("review_reveal", () => ({ answer_document: "answer", answer_sounds: [] }));
+    s.answer("browse_card", () => browseCardFixture());
+    s.answer("review_abandon", () => ({ kind: "nothing" }));
+    await s.app.reviewStart(false);
+    const controller = s.app.reviewController();
+    const generation = () => {
+      const at = s.app.model.review?.state;
+      return at !== undefined && "frame" in at ? at.frame.generation : 0;
+    };
+    await controller?.frameLoaded(generation(), s.nowMs());
+    await controller?.key({ key: " ", repeat: false, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, timeStamp: s.nowMs() });
+    await controller?.frameLoaded(generation(), s.nowMs());
+    await controller?.key({ key: "f", repeat: false, ctrlKey: true, shiftKey: false, altKey: false, metaKey: false, timeStamp: s.nowMs() });
+    await s.settle();
+    const viewerOpen = () => s.app.model.review?.state.kind === "answer" && s.app.model.review.state.viewer !== undefined;
+    expect(viewerOpen()).toBe(true);
+    s.backListener()?.();
+    await s.settle();
+    expect(viewerOpen()).toBe(false);
+    expect(s.app.model.screen).toBe("review");
+    expect(s.count("review_abandon"), "the card stays up").toBe(0);
+    s.backListener()?.();
+    await s.settle();
+    expect(s.app.model.screen).toBe("home");
+    expect(s.count("review_abandon")).toBe(1);
+  });
+});
+
 describe("the Browse screen", () => {
   it("opens from Home only, lists every card, and goes back card, listing, Home on the back key, reading the status again", async () => {
     const s = scene(statusReady(), true);

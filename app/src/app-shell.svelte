@@ -13,13 +13,18 @@ function windowAway(): boolean {
   return !document.hasFocus() || document.visibilityState === "hidden";
 }
 
-// Focus moving into the card frame (a click on the card) blurs the page too; that is not a lapse, and focus is taken back so the keys keep working.
+// Focus moving into a card frame (a click on the card) blurs the page too; that is not a lapse, and focus is taken back so the keys keep working: to the element around the frame marked to hold it (`data-frame-focus-holder`), or else to the page.
 function blurred(event: FocusEvent): void {
   const timeMs = app.eventTime(event.timeStamp);
   setTimeout(() => {
-    if (document.activeElement instanceof HTMLIFrameElement) {
-      document.activeElement.blur();
+    const active = document.activeElement;
+    if (active instanceof HTMLIFrameElement) {
+      const holder = active.closest("[data-frame-focus-holder]");
+      active.blur();
       window.focus();
+      if (holder instanceof HTMLElement) {
+        holder.focus();
+      }
       return;
     }
     app.focusChanged(windowAway(), timeMs);

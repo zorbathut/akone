@@ -16,6 +16,7 @@ use shuhari_app::dto::{
 use shuhari_app::efficiency_build::{EfficiencyRunner, efficiency_runner_default};
 use shuhari_app::media_scheme::{MEDIA_BASE_URL, MEDIA_BASE_WEBKIT, media_respond};
 use shuhari_core::event::{EventBody, EventReview, card_id_anki};
+use shuhari_core::session::SessionBrowseJob;
 use shuhari_core::store_event::EventRecord;
 use shuhari_core::test_support::{
     AnkiFixture, FIXTURE_DECK_DEFAULT, FIXTURE_DECK_FILTERED, FIXTURE_DECK_TURKISH, PackageFixture,
@@ -2586,6 +2587,53 @@ fn browse_searches_at_once_after_an_import_build_the_text_index_once() {
     for search in searches {
         assert_eq!(search.join().unwrap(), 1);
     }
+    assert_eq!(
+        state
+            .with_session(|session| session.browse_index_builds())
+            .unwrap(),
+        1
+    );
+}
+
+#[test]
+fn a_card_in_full_waits_for_a_text_index_built_off_the_lock_rather_than_build_it_under_it() {
+    let scene = SessionScene::new();
+    let state = std::sync::Arc::new(state_ready(&scene));
+    // A search's build in flight, as `browse_search` claims it.
+    let job = match state
+        .with_session(|session| session.browse_job())
+        .unwrap()
+        .unwrap()
+    {
+        SessionBrowseJob::Build(job) => job,
+        _ => panic!("no index is kept yet, so a build is asked for"),
+    };
+    let asking = {
+        let state = std::sync::Arc::clone(&state);
+        std::thread::spawn(move || {
+            commands::browse_card(
+                &state,
+                BrowseCardRequest {
+                    card_id: format!("anki:{REVIEW_CARD_LEARNED}"),
+                },
+            )
+            .unwrap()
+        })
+    };
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert!(
+        !asking.is_finished(),
+        "the card waits for the claimed build, not building the index under the lock"
+    );
+    let built = job.run().unwrap();
+    assert!(
+        state
+            .with_session(|session| session.browse_store(built))
+            .unwrap()
+            .unwrap()
+    );
+    let card = asking.join().unwrap();
+    assert!(card.fields.iter().any(|field| field.text == "kitap"));
     assert_eq!(
         state
             .with_session(|session| session.browse_index_builds())

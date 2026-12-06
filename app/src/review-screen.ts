@@ -9,23 +9,26 @@
 // - On a new card's first showing (the scheduler picked a new card) the stuck button reads "New to me": the same stuck press, worded for a card never seen.
 // - A step the core refuses because it is in another state (a `transition` error: the front end out of step) goes to the failed state, whose Retry and Back take down whatever is up first; any other refusal leaves the screen as it was, so the same press can be tried again.
 // - Every time sent is the moment of the DOM event (a key or click's `timeStamp`; for a card side, the animation frame at which its loaded document went on screen, as `card-frame-swap.ts` describes), not when the handler ran.
+// - The card's view: on an answer (of either reveal button) that is live, Ctrl+F (Cmd+F), the `viewer-open` action, which has no button drawn, opens the card in full (Browse's detail: its sides, fields, history and recall now) over the card frame and the footer, as a field of the answer state, so that the frame stays mounted and the card, its times, its mark and the header stay as they were. While it is open the answer offers only closing it (its Close, Escape, Back and the platform's back key, none of which takes the card down); every other button stays drawn, disabled, under it. Opening it is a step like any action, so never while another runs, but its card is loaded outside any step, the latest opening's answer only, dropped once the view is closed or the screen is done. Each opening is sent with the card's response (or its taking down, still open if the window closes) as an overlay of the card, with when it opened, when the loaded detail was first painted, and when it closed, which the core records apart from the focus lapses: it is study, not time away. The chord is taken from the browser in every state, so that no find bar opens, and acts nowhere else. In the view Space and Enter are no longer taken: they press its buttons and scroll it.
 // - After each review (unless New card next or Last card is on) the scheduler's own pick is asked for, and whatever the core puts up comes up, due or not yet due, whatever the level: the screen never stops to ask. The level shows compactly in the header and changes there quietly as the reading does. A card not yet due shows its efficiency in the header when the model has estimated one, marked as the estimate.
 
 import { focusLapsesCreate } from "./focus-lapses";
 import type {
+  BrowseCard,
   EventWritten,
   Indicator,
   MediaSound,
   OutlookIntake,
   OutlookLearners,
+  Overlay,
   RevealButton,
   ReviewCard,
   ReviewNext,
   ReviewPreviousCard,
   ReviewReason,
 } from "./generated/ipc";
-import { INDICATOR_ESTIMATE_MARK } from "./home-model";
-import { type CommandRun, ErrorCommand } from "./ipc";
+import { INDICATOR_ESTIMATE_MARK, latestOnly } from "./home-model";
+import { type CommandRun, ErrorCommand, errorText } from "./ipc";
 import type { SoundPlayer } from "./sound-player";
 
 export type Grade = 1 | 2 | 3 | 4;
@@ -53,6 +56,15 @@ export type ReviewAsk = "next" | "new";
 /** What comes once the card up has its response written: a card asked for, or back to Home. */
 export type ReviewAfter = ReviewAsk | "home";
 
+/** The card in full in the card's view: loading, loaded, or why it could not be. */
+export type ReviewViewerDetail =
+  | { readonly kind: "loading" }
+  | { readonly kind: "ready"; readonly card: BrowseCard }
+  | { readonly kind: "failed"; readonly message: string };
+
+/** The card's view while it is open: when it opened, what it shows, and when the card in full was first painted (not while it loads or after it failed). */
+export type ReviewViewer = { readonly openedMs: number; readonly detail: ReviewViewerDetail; readonly onScreenMs: number | undefined };
+
 export type ReviewStateAnswer = {
   readonly kind: "answer";
   readonly card: ReviewCard;
@@ -66,6 +78,10 @@ export type ReviewStateAnswer = {
   readonly after: ReviewAfter;
   /** Whether the frame has reported this state's document on screen; see `reviewStateLive`. */
   readonly onScreen: boolean;
+  /** The openings of the card's view closed so far, sent with the card's response as overlays. */
+  readonly overlays: readonly Overlay[];
+  /** The card's view, while it is open. */
+  readonly viewer: ReviewViewer | undefined;
 };
 
 /** Nothing due: `nextAtMs` is when anything comes, a learner or lapse return included, which the screen wakes for; `learners` how many cards in their first day wait and when the first comes; `intake` whether the day's target holds new cards back. */
@@ -114,6 +130,9 @@ export type ReviewAction =
   /** Writes the undo view's changed guess mark alone. */
   | { readonly kind: "correct-mark" }
   | { readonly kind: "undo-leave" }
+  /** Opens the card's view: Ctrl+F's alone, with no button drawn. */
+  | { readonly kind: "viewer-open" }
+  | { readonly kind: "viewer-close" }
   | { readonly kind: "replay" }
   | { readonly kind: "retry" }
   | { readonly kind: "back" };
@@ -233,7 +252,7 @@ export function reviewButtons(state: ReviewState, undoAvailable: boolean): reado
           : state.button === "show"
             ? GRADES.map((grade) => ({ kind: "grade", grade }) as const)
             : [{ kind: "continue" }];
-      return [
+      const buttons: readonly ReviewButton[] = [
         ...responses.map(on),
         { action: { kind: "new-next" }, enabled: state.card.new_available_other > 0 },
         on({ kind: "last" }),
@@ -243,6 +262,14 @@ export function reviewButtons(state: ReviewState, undoAvailable: boolean): reado
         { action: { kind: "replay" }, enabled: replay },
         back,
       ];
+      if (state.kind === "question") {
+        return buttons;
+      }
+      if (state.viewer !== undefined) {
+        // The card's view offers only closing it, Back among the ways; the buttons under it stay as they were, disabled.
+        return [...buttons.map((button) => (button.action.kind === "back" ? button : { ...button, enabled: false })), on({ kind: "viewer-close" })];
+      }
+      return [...buttons, on({ kind: "viewer-open" })];
     }
     case "undo": {
       if (!reviewStateLive(state)) {
@@ -273,8 +300,8 @@ function reviewButtonsEnabled(buttons: readonly ReviewButton[]): readonly Review
   return buttons.filter((button) => button.enabled).map((button) => button.action);
 }
 
-/** Where an action's button goes, by what kind of action it is: a response to the side up on the bottom row; a toggle, then a request, on the row above it; Back in the header. */
-export type ReviewActionRole = "response" | "toggle" | "request" | "back";
+/** Where an action's button goes, by what kind of action it is: a response to the side up on the bottom row; a toggle, then a request, on the row above it; Back in the header; the card view's in the card's view (its Close; opening it has no button drawn). */
+export type ReviewActionRole = "response" | "toggle" | "request" | "back" | "viewer";
 
 export function reviewActionRole(action: ReviewAction): ReviewActionRole {
   switch (action.kind) {
@@ -296,6 +323,9 @@ export function reviewActionRole(action: ReviewAction): ReviewActionRole {
       return "request";
     case "back":
       return "back";
+    case "viewer-open":
+    case "viewer-close":
+      return "viewer";
     default:
       return unreachable(action);
   }
@@ -354,6 +384,9 @@ export function reviewActionKeys(action: ReviewAction): readonly string[] {
       return ["u"];
     case "replay":
       return ["r"];
+    case "viewer-close":
+      return ["Escape"];
+    case "viewer-open":
     case "undo-leave":
     case "retry":
     case "back":
@@ -363,21 +396,49 @@ export function reviewActionKeys(action: ReviewAction): readonly string[] {
   }
 }
 
-/** The action a key press triggers among those allowed (the enabled buttons' actions), if any. A held key's repeats trigger nothing, and neither does a key pressed with Ctrl, Alt or Meta, except Ctrl+Z (Cmd+Z), which is undo where undo is offered. */
+/** The chord's letter for an action taken by Ctrl (Cmd) and a letter: with Ctrl or Meta but not both, and no Shift or Alt. */
+function reviewChordKind(event: ReviewKeyEvent): "undo" | "viewer-open" | undefined {
+  if (event.ctrlKey === event.metaKey || event.shiftKey || event.altKey) {
+    return undefined;
+  }
+  switch (event.key.toLowerCase()) {
+    case "z":
+      return "undo";
+    case "f":
+      return "viewer-open";
+    default:
+      return undefined;
+  }
+}
+
+/** Whether a key press is the card view's chord, Ctrl+F (Cmd+F), held or not. */
+export function reviewViewerChord(event: ReviewKeyEvent): boolean {
+  return reviewChordKind(event) === "viewer-open";
+}
+
+/** Whether the card's view is open in `state`. */
+export function reviewViewerUp(state: ReviewState): boolean {
+  return state.kind === "answer" && state.viewer !== undefined;
+}
+
+/** The action a key press triggers among those allowed (the enabled buttons' actions, and the view's opening, which has none drawn), if any. A held key's repeats trigger nothing, and neither does a key pressed with Ctrl, Alt or Meta, except the chords: Ctrl+Z (Cmd+Z), undo where undo is offered, and Ctrl+F (Cmd+F), the card's view where it can open. */
 export function reviewKeyEventAction(actions: readonly ReviewAction[], event: ReviewKeyEvent): ReviewAction | undefined {
   if (event.repeat || event.altKey) {
     return undefined;
   }
   if (event.ctrlKey || event.metaKey) {
-    const undoChord = event.ctrlKey !== event.metaKey && !event.shiftKey && event.key.toLowerCase() === "z";
-    return undoChord ? actions.find((action) => action.kind === "undo") : undefined;
+    const kind = reviewChordKind(event);
+    return kind === undefined ? undefined : actions.find((action) => action.kind === kind);
   }
   return actions.find((action) => reviewActionKeys(action).includes(event.key));
 }
 
-/** Whether the screen takes a key press from the browser: one that triggers an action, and Space and Enter always, which would otherwise press the button that has the focus (a toggle clicked earlier, still the same button on the next side and the next card). */
-export function reviewKeyTaken(actions: readonly ReviewAction[], event: ReviewKeyEvent): boolean {
-  return event.key === " " || event.key === "Enter" || reviewKeyEventAction(actions, event) !== undefined;
+/** Whether the screen takes a key press from the browser: one that triggers an action, the card view's chord in every state (so that the browser's find bar never opens), and Space and Enter always, which would otherwise press the button that has the focus (a toggle clicked earlier, still the same button on the next side and the next card), except in the card's view, where they press its buttons and scroll it as in any page. */
+export function reviewKeyTaken(state: ReviewState, actions: readonly ReviewAction[], event: ReviewKeyEvent): boolean {
+  if (reviewViewerChord(event) || reviewKeyEventAction(actions, event) !== undefined) {
+    return true;
+  }
+  return !reviewViewerUp(state) && (event.key === " " || event.key === "Enter");
 }
 
 /** A stable name for an action, for the DOM (`data-action`) and for comparing actions. */
@@ -396,6 +457,8 @@ export function reviewActionId(action: ReviewAction): string {
     case "new":
     case "undo":
     case "undo-leave":
+    case "viewer-open":
+    case "viewer-close":
     case "replay":
     case "retry":
     case "back":
@@ -451,6 +514,10 @@ export function reviewActionLabel(action: ReviewAction, state: ReviewState): str
       return "Undo";
     case "undo-leave":
       return "Leave it as it is";
+    case "viewer-open":
+      return "The card in full";
+    case "viewer-close":
+      return "Close";
     case "replay":
       return "Replay sound";
     case "retry":
@@ -559,6 +626,7 @@ export type ReviewController = {
   view(): ReviewView;
   /** Asks for the first card. */
   start(opening: ReviewOpening): Promise<void>;
+  /** A key press: an action's key, or the card view's chord. */
   key(event: ReviewKeyEvent): Promise<void>;
   /** A button pressed at `timeMs`. */
   act(action: ReviewAction, timeMs: number): Promise<void>;
@@ -568,6 +636,8 @@ export type ReviewController = {
   focusChanged(away: boolean, timeMs: number): void;
   /** The window is closing: takes down the card up, with its focus lapses. Once. */
   close(): Promise<void>;
+  /** The card in full of the view opened at `openedMs` was first painted, at the animation frame at `timeMs`. */
+  viewerOnScreen(openedMs: number, timeMs: number): void;
   /** Resolves once no step is running. */
   idle(): Promise<void>;
 };
@@ -588,6 +658,7 @@ export function reviewControllerCreate(deps: ReviewDeps): ReviewController {
   /** The last live state and its actions, for `ReviewView.live`: kept here, where every change passes, rather than in the view. */
   let live: ReviewLive | undefined;
   const lapses = focusLapsesCreate(deps.away());
+  const viewerLatest = latestOnly();
 
   function view(): ReviewView {
     const buttons = reviewButtons(state, undoAvailable);
@@ -694,10 +765,12 @@ export function reviewControllerCreate(deps: ReviewDeps): ReviewController {
     }
   }
 
-  /** Takes down the card up, sending the lapses since the last step; throws if the core refused. */
-  async function abandon(answerShownMs: number | undefined): Promise<void> {
+  /** Takes down the card up, sending the lapses since the last step and, on an answer, the openings of its view; throws if the core refused. */
+  async function abandon(card: ReviewStateQuestion | ReviewStateAnswer): Promise<void> {
     const sent = lapses.pending();
-    const outcome = await deps.run("review_abandon", { answer_shown_ms: answerShownMs, focus_lapses: [...sent.lapses], overlays: [] });
+    const answer =
+      card.kind === "answer" ? { answer_shown_ms: card.answerShownMs, overlays: overlaysSent(card) } : { answer_shown_ms: undefined, overlays: [] };
+    const outcome = await deps.run("review_abandon", { ...answer, focus_lapses: [...sent.lapses] });
     lapses.commit(sent);
     lapses.stop();
     deps.sounds.stop();
@@ -739,6 +812,69 @@ export function reviewControllerCreate(deps: ReviewDeps): ReviewController {
     deps.onLeave();
   }
 
+  /** The openings of the card's view to send with the answer's response: those closed, and one still open without its close. */
+  function overlaysSent(at: ReviewStateAnswer): Overlay[] {
+    return [...at.overlays, ...(at.viewer === undefined ? [] : [viewerOverlay(at.viewer, undefined)])];
+  }
+
+  /** The overlay an opening of the card's view is recorded as, closed at `closedMs` or still open. */
+  function viewerOverlay(viewer: ReviewViewer, closedMs: number | undefined): Overlay {
+    return { what: "card-detail", opened_ms: viewer.openedMs, on_screen_ms: viewer.onScreenMs, closed_ms: closedMs };
+  }
+
+  /** Opens the card's view over the answer up at `timeMs`, stopping its sounds, and loads the card in full outside any step: the step ends as the view opens. */
+  function viewerOpen(at: ReviewStateAnswer, timeMs: number): void {
+    deps.sounds.stop();
+    const ticket = viewerLatest.begin();
+    stateSet({ ...at, viewer: { openedMs: timeMs, detail: { kind: "loading" }, onScreenMs: undefined } });
+    viewerLoad(at.card.card_id, ticket).catch(deps.onError);
+  }
+
+  /** The card in full of the opening at `openedMs` was first painted at `timeMs`; a report for another opening, or a second one, changes nothing. */
+  function viewerOnScreen(openedMs: number, timeMs: number): void {
+    const at = state;
+    if (
+      at.kind !== "answer" ||
+      at.viewer === undefined ||
+      at.viewer.openedMs !== openedMs ||
+      at.viewer.detail.kind !== "ready" ||
+      at.viewer.onScreenMs !== undefined
+    ) {
+      // A paint reported after its view closed or another opened: an expected race, dropped.
+      return;
+    }
+    stateSet({ ...at, viewer: { ...at.viewer, onScreenMs: timeMs } });
+  }
+
+  async function viewerLoad(cardId: string, ticket: number): Promise<void> {
+    let detail: ReviewViewerDetail;
+    try {
+      detail = { kind: "ready", card: await deps.run("browse_card", { card_id: cardId }) };
+    } catch (error) {
+      detail = { kind: "failed", message: errorText(error) };
+      // The user's own (a card gone with an import a sync brought in) is said in the view; anything else is a bug, reported even if the view has gone.
+      if (!(error instanceof ErrorCommand && error.report.kind === "user")) {
+        deps.onError(error);
+      }
+    }
+    const at = state;
+    // The view closed (and maybe opened again) or the screen finished before the answer came: an expected race, and the answer is dropped.
+    if (finished || !viewerLatest.isLatest(ticket) || at.kind !== "answer" || at.viewer === undefined) {
+      return;
+    }
+    stateSet({ ...at, viewer: { ...at.viewer, detail } });
+  }
+
+  /** Closes the card's view at `timeMs`, keeping the opening for the card's response; the card under it is as it was, its frame untouched. */
+  function viewerClose(at: ReviewStateAnswer, timeMs: number): void {
+    if (at.viewer === undefined) {
+      return;
+    }
+    // Any answer still coming for it is dropped.
+    viewerLatest.begin();
+    stateSet({ ...at, viewer: undefined, overlays: [...at.overlays, viewerOverlay(at.viewer, timeMs)] });
+  }
+
   /** Back from the undo view to what it covered, re-rendering the card's frame; the card is live again, and no longer covered, once that frame is on screen. */
   function undoReturn(at: Extract<ReviewState, { kind: "undo" }>): void {
     deps.sounds.stop();
@@ -773,6 +909,8 @@ export function reviewControllerCreate(deps: ReviewDeps): ReviewController {
             guessed: action.button === "show" && at.guessed,
             after: at.after,
             onScreen: false,
+            overlays: [],
+            viewer: undefined,
           });
         });
         return;
@@ -793,9 +931,14 @@ export function reviewControllerCreate(deps: ReviewDeps): ReviewController {
                   answer_shown_ms: answerShownMs,
                   answered_ms: timeMs,
                   focus_lapses: [...sent.lapses],
-                  overlays: [],
+                  overlays: overlaysSent(at),
                 })
-              : await deps.run("review_continue", { answer_shown_ms: answerShownMs, continued_ms: timeMs, focus_lapses: [...sent.lapses], overlays: [] });
+              : await deps.run("review_continue", {
+                  answer_shown_ms: answerShownMs,
+                  continued_ms: timeMs,
+                  focus_lapses: [...sent.lapses],
+                  overlays: overlaysSent(at),
+                });
           lapses.commit(sent);
           lapses.stop();
           undoAvailable = true;
@@ -880,6 +1023,16 @@ export function reviewControllerCreate(deps: ReviewDeps): ReviewController {
           undoReturn(at);
         }
         return;
+      case "viewer-open":
+        if (at.kind === "answer") {
+          viewerOpen(at, timeMs);
+        }
+        return;
+      case "viewer-close":
+        if (at.kind === "answer") {
+          viewerClose(at, timeMs);
+        }
+        return;
       case "replay":
         deps.sounds.play(reviewSounds(at));
         return;
@@ -894,10 +1047,7 @@ export function reviewControllerCreate(deps: ReviewDeps): ReviewController {
           return;
         }
         const card = at.kind === "undo" ? at.resume : at;
-        if (card.kind === "question" && !(await attempt(at, () => abandon(undefined)))) {
-          return;
-        }
-        if (card.kind === "answer" && !(await attempt(at, () => abandon(card.answerShownMs)))) {
+        if ((card.kind === "question" || card.kind === "answer") && !(await attempt(at, () => abandon(card)))) {
           return;
         }
         leave();
@@ -917,6 +1067,10 @@ export function reviewControllerCreate(deps: ReviewDeps): ReviewController {
     if (action.kind === "replay") {
       deps.sounds.play(reviewSounds(state));
       return Promise.resolve();
+    }
+    // Back with the card's view open closes the view, as its Close does: the card stays up.
+    if (action.kind === "back" && reviewViewerUp(state)) {
+      return stepRun(() => perform({ kind: "viewer-close" }, timeMs));
     }
     return stepRun(() => perform(action, timeMs));
   }
@@ -985,7 +1139,7 @@ export function reviewControllerCreate(deps: ReviewDeps): ReviewController {
     const card = at.kind === "undo" ? at.resume : at;
     if (card.kind === "question" || card.kind === "answer") {
       try {
-        await abandon(card.kind === "answer" ? card.answerShownMs : undefined);
+        await abandon(card);
       } catch (error) {
         deps.onError(error);
       }
@@ -1001,6 +1155,7 @@ export function reviewControllerCreate(deps: ReviewDeps): ReviewController {
     },
     act,
     frameLoaded,
+    viewerOnScreen,
     focusChanged(away, timeMs) {
       lapses.awaySet(away, timeMs);
       // Coming back after a sleep: the next card may be due although no timer has fired yet.

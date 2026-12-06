@@ -1545,7 +1545,31 @@ impl Drop for BrowseClaim<'_> {
     }
 }
 
-/// The cards a search finds. The first search after an import builds the text index off the session's lock (`Session::browse_job`), so that it holds up no other command; the cards' states are worked out under it.
+/// Makes sure Browse's text index for the import in force is kept, building it off the session's lock (`Session::browse_job`) if it is not, so that the build holds up no other command; a build another command has claimed is waited for, not run twice.
+fn browse_index_ready(state: &AppState) -> Result<(), ErrorReport> {
+    loop {
+        let job = state.lock()?.session.browse_job()?;
+        match job {
+            SessionBrowseJob::Ready => break,
+            // Another command is building the index: it is waited for, not built twice.
+            SessionBrowseJob::Claimed => std::thread::sleep(BROWSE_CLAIM_WAIT),
+            SessionBrowseJob::Build(job) => {
+                let claim = BrowseClaim {
+                    state,
+                    import_event_id: job.import_event_id.clone(),
+                };
+                let built = job.run()?;
+                // Not kept when another import came into force meanwhile: the loop goes on to build the index for that one.
+                state.lock()?.session.browse_store(built)?;
+                // Stored: `browse_store` gave the claim back.
+                std::mem::forget(claim);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The cards a search finds. The first search after an import builds the text index off the lock (`browse_index_ready`); the cards' states are worked out under it.
 pub fn browse_search(
     state: &AppState,
     request: BrowseSearchRequest,
@@ -1562,25 +1586,7 @@ pub fn browse_search(
             "a query of {query_chars} characters is longer than {BROWSE_QUERY_CHARS_MAX}"
         )));
     }
-    loop {
-        let job = state.lock()?.session.browse_job()?;
-        match job {
-            SessionBrowseJob::Ready => break,
-            // Another search is building the index: it is waited for, not built twice.
-            SessionBrowseJob::Claimed => std::thread::sleep(BROWSE_CLAIM_WAIT),
-            SessionBrowseJob::Build(job) => {
-                let claim = BrowseClaim {
-                    state,
-                    import_event_id: job.import_event_id.clone(),
-                };
-                let built = job.run()?;
-                // Not kept when another import came into force meanwhile: the loop goes on to build the index for that one.
-                state.lock()?.session.browse_store(built)?;
-                // Stored: `browse_store` gave the claim back.
-                std::mem::forget(claim);
-            }
-        }
-    }
+    browse_index_ready(state)?;
     let found = state
         .lock()?
         .session
@@ -1602,7 +1608,7 @@ pub fn browse_search(
     })
 }
 
-/// One card in full.
+/// One card in full; the text index, if missing, is built off the lock first (`browse_index_ready`).
 pub fn browse_card(
     state: &AppState,
     request: BrowseCardRequest,
@@ -1610,6 +1616,8 @@ pub fn browse_card(
     let card_id = card_id_anki_parse(&request.card_id).map_err(|reason| {
         ErrorReport::internal(format!("card id {:?}: {reason}", request.card_id))
     })?;
+    // The review screen's card view may be the first to ask after an import: the index is built off the lock then too.
+    browse_index_ready(state)?;
     let detail = state.lock()?.session.browse_card(card_id)?;
     let (sides, unsupported) = match detail.rendered {
         Ok(rendered) => (

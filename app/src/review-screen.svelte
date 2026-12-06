@@ -1,5 +1,6 @@
 <script lang="ts">
 import type { AppModel } from "./app-model.svelte";
+import CardDetail from "./card-detail.svelte";
 import CardFrame from "./card-frame.svelte";
 import { cardsText, indicatorCompactText, intakeText, learnersText, timeLocalText } from "./home-model";
 import {
@@ -30,6 +31,11 @@ const toggles = $derived(roled("toggle"));
 const requests = $derived(roled("request"));
 const responses = $derived(roled("response"));
 const indicator = $derived(reviewStateIndicator(drawnState));
+/** The card's view, when it is open; it is only ever open over a live answer, which is then the state drawn. */
+const viewer = $derived(drawnState.kind === "answer" ? drawnState.viewer : undefined);
+const viewerClose = $derived(drawn.buttons.find((button) => button.action.kind === "viewer-close"));
+/** The header's height, where the card's view begins: the header stays live above it, for its Back. */
+let headerHeight = $state(0);
 
 function report(error: unknown): void {
   console.error(error);
@@ -40,26 +46,49 @@ function act(action: ReviewAction, event: Event): void {
 }
 
 function keyDown(event: KeyboardEvent): void {
-  if (reviewKeyTaken(view.actions, event)) {
+  if (reviewKeyTaken(view.state, view.actions, event)) {
     event.preventDefault();
   }
   app.reviewController()?.key(event).catch(report);
 }
 
 function keyHint(action: ReviewAction): string {
-  const keys = reviewActionKeys(action).map((key) => (key === " " ? "Space" : key));
+  const keys = reviewActionKeys(action).map((key) => (key === " " ? "Space" : key === "Escape" ? "Esc" : key));
   return (action.kind === "undo" ? [...keys, "Ctrl+Z"] : keys).join("/");
 }
 
 function frameLoaded(generation: number, timeMs: number): void {
   app.reviewController()?.frameLoaded(generation, timeMs).catch(report);
 }
+
+// The moment the card in full is first painted: the animation frame after it is put in, reported once per opening.
+$effect(() => {
+  if (viewer?.detail.kind !== "ready") {
+    return;
+  }
+  const openedMs = viewer.openedMs;
+  const id = requestAnimationFrame((timeStamp) => app.reviewController()?.viewerOnScreen(openedMs, app.eventTime(timeStamp)));
+  return () => cancelAnimationFrame(id);
+});
+
+/** The card's view takes the focus as it opens, so that its keys (Space scrolling it, Tab to Close) work at once, and gives it back as it closes. */
+function viewerFocus(element: HTMLElement): { destroy(): void } {
+  const before = document.activeElement;
+  element.focus();
+  return {
+    destroy() {
+      if (before instanceof HTMLElement && before.isConnected) {
+        before.focus();
+      }
+    },
+  };
+}
 </script>
 
 <svelte:window onkeydown={keyDown} />
 
 <main class="review" data-review-state={view.state.kind}>
-  <header>
+  <header bind:offsetHeight={headerHeight}>
     {#if back !== undefined}
       <button type="button" data-action="back" disabled={!back.enabled} onclick={(event) => act(back.action, event)}>← Back</button>
     {/if}
@@ -80,26 +109,29 @@ function frameLoaded(generation: number, timeMs: number): void {
     {/if}
   </header>
 
-  {#if drawn.frame !== undefined}
-    <CardFrame frame={drawn.frame} eventTime={app.eventTime} onLoaded={frameLoaded} />
-  {:else if drawnState.kind === "nothing"}
-    <div class="message" data-nothing>
-      <p>
-        <strong>Nothing to review now</strong>
-        {#if drawnState.nextAtMs !== undefined}
-          — next card at {timeLocalText(drawnState.nextAtMs, app.model.nowMs)}. This screen will show it then.
-        {:else}
-          — no card is waiting for a time to come up.
-        {/if}
-      </p>
-      {#if learnersText(drawnState.learners, app.model.nowMs) !== undefined}<p data-learners-waiting>{learnersText(drawnState.learners, app.model.nowMs)}</p>{/if}
-      {#if intakeText(drawnState.intake, drawnState.newAvailable, app.model.nowMs) !== undefined}<p data-intake>{intakeText(drawnState.intake, drawnState.newAvailable, app.model.nowMs)}</p>{/if}
-    </div>
-  {:else if drawnState.kind === "failed"}
-    <div class="message"><p>That did not work; the message above says why. Try again, or go back.</p></div>
-  {:else}
-    <div class="message"><p class="muted">Loading…</p></div>
-  {/if}
+  <!-- Under the card's view, the card and the footer are out of reach (no focus, no pointer, not read out); the header is not, for its Back. -->
+  <div class="card-area" inert={viewer !== undefined}>
+    {#if drawn.frame !== undefined}
+      <CardFrame frame={drawn.frame} eventTime={app.eventTime} onLoaded={frameLoaded} />
+    {:else if drawnState.kind === "nothing"}
+      <div class="message" data-nothing>
+        <p>
+          <strong>Nothing to review now</strong>
+          {#if drawnState.nextAtMs !== undefined}
+            — next card at {timeLocalText(drawnState.nextAtMs, app.model.nowMs)}. This screen will show it then.
+          {:else}
+            — no card is waiting for a time to come up.
+          {/if}
+        </p>
+        {#if learnersText(drawnState.learners, app.model.nowMs) !== undefined}<p data-learners-waiting>{learnersText(drawnState.learners, app.model.nowMs)}</p>{/if}
+        {#if intakeText(drawnState.intake, drawnState.newAvailable, app.model.nowMs) !== undefined}<p data-intake>{intakeText(drawnState.intake, drawnState.newAvailable, app.model.nowMs)}</p>{/if}
+      </div>
+    {:else if drawnState.kind === "failed"}
+      <div class="message"><p>That did not work; the message above says why. Try again, or go back.</p></div>
+    {:else}
+      <div class="message"><p class="muted">Loading…</p></div>
+    {/if}
+  </div>
 
   <!-- A footer button never takes the focus from a click (its mousedown is not let through; the click still comes), so that a key the screen does not bind is never taken by the browser as a press of it. -->
   {#snippet actionButton(button: ReviewButton)}
@@ -119,7 +151,7 @@ function frameLoaded(generation: number, timeMs: number): void {
     </button>
   {/snippet}
 
-  <footer>
+  <footer inert={viewer !== undefined} class:covered={viewer !== undefined}>
     <div class="row upper">
       {#each [toggles, requests].filter((group) => group.length > 0) as group}
         <div class="group">
@@ -131,15 +163,85 @@ function frameLoaded(generation: number, timeMs: number): void {
       {#each responses as button (reviewActionId(button.action))}{@render actionButton(button)}{/each}
     </div>
   </footer>
+
+  {#if viewer !== undefined}
+    <!-- Not aria-modal: the header's Back, outside it, stays in reach and closes it. -->
+    <div class="viewer" role="dialog" aria-label="The card in full" style:top="{headerHeight}px" data-review-viewer={viewer.detail.kind}>
+      <div class="viewer-bar">
+        <strong>The card in full</strong>
+        {#if viewerClose !== undefined}
+          <button type="button" data-action="viewer-close" disabled={!viewerClose.enabled} onclick={(event) => act(viewerClose.action, event)}>
+            {reviewActionLabel(viewerClose.action, drawnState)}<kbd>{keyHint(viewerClose.action)}</kbd>
+          </button>
+        {/if}
+      </div>
+      <!-- It takes the focus back after a click into one of the card's frames (`app-shell.svelte`), so that Space still scrolls it. -->
+      <div class="viewer-body" tabindex="-1" data-frame-focus-holder use:viewerFocus>
+        <div class="viewer-content">
+          {#if viewer.detail.kind === "loading"}
+            <p class="muted">Loading…</p>
+          {:else if viewer.detail.kind === "failed"}
+            <p class="error" data-review-viewer-failed>{viewer.detail.message}</p>
+          {:else}
+            <!-- Each opening mounts the detail anew, so its frames need no generation of their own. -->
+            <CardDetail card={viewer.detail.card} generation={1} nowMs={app.model.nowMs} eventTime={app.eventTime} />
+          {/if}
+        </div>
+      </div>
+    </div>
+  {/if}
 </main>
 
 <style>
   .review {
+    position: relative;
     flex: 1;
     display: flex;
     flex-direction: column;
     min-height: 0;
     outline: none;
+  }
+  .card-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  /* The card's view: over everything below the header, its bar above a body that scrolls on its own. */
+  .viewer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+  }
+  /* Not scrolled while covered: WebKitGTK paints the footer's own scrollbar (a narrow window) over what covers it, hidden or not. */
+  footer.covered {
+    overflow: hidden;
+  }
+  .viewer-bar {
+    display: flex;
+    gap: 0.6em;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    padding: 0.5em 1em;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  .viewer-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0 1em 1em;
+    outline: none;
+  }
+  .viewer-content {
+    max-width: 52em;
+    margin: 0 auto;
   }
   /* The header and the footer keep one height whatever they hold (Back or not, one line of text or two, a row of buttons that would not fit), so the card's box never moves under the card. */
   header,
