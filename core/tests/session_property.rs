@@ -2,20 +2,20 @@
 
 mod support;
 
-use shuhari_core::store::AnkiImportReplace;
+use akone_core::store::AnkiImportReplace;
 use std::num::NonZeroUsize;
 
-use shuhari_core::efficiency::EfficiencyRecipe;
-use shuhari_core::event::{
+use akone_core::efficiency::EfficiencyRecipe;
+use akone_core::event::{
     EventBody, EventFocusLapse, EventLearningConfirm, EventOverlay, EventOverlayWhat,
     EventRevealButton, EventSchedulerReason,
 };
-use shuhari_core::history::Grade;
-use shuhari_core::indicator::IndicatorMinimum;
-use shuhari_core::scheduler::{SchedulerAsk, SchedulerWait};
-use shuhari_core::session::{Session, SessionNext, SessionPhase};
-use shuhari_core::settings::SettingsChange;
-use shuhari_core::{Error, ErrorUser};
+use akone_core::history::Grade;
+use akone_core::indicator::IndicatorMinimum;
+use akone_core::scheduler::{SchedulerAsk, SchedulerWait};
+use akone_core::session::{Session, SessionNext, SessionPhase};
+use akone_core::settings::SettingsChange;
+use akone_core::{Error, ErrorUser};
 use support::{
     AnkiFixture, FIXTURE_DECK_TURKISH, REVIEW_CARD_LEARNED, REVIEW_CARD_SUSPENDED,
     SESSION_MEDIA_BASE, SessionScene,
@@ -146,7 +146,7 @@ fn table_build(session: &mut Session, tables: &mut support::RecordTables, label:
         .clone();
     assert_eq!(
         session.efficiency_store(&table).unwrap(),
-        shuhari_core::session::SessionEfficiencyStored::Kept,
+        akone_core::session::SessionEfficiencyStored::Kept,
         "{label}"
     );
     true
@@ -190,7 +190,7 @@ fn run(
             let outlook = session
                 .peek(SchedulerAsk::Next, IndicatorMinimum::Setting)
                 .unwrap();
-            let shuhari_core::scheduler::SchedulerChoice::Card(pick) = &outlook.decision.choice
+            let akone_core::scheduler::SchedulerChoice::Card(pick) = &outlook.decision.choice
             else {
                 return;
             };
@@ -208,7 +208,7 @@ fn run(
     let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
     // Fits landing mid-sitting draw from a stream of their own, so the other steps are those every seed has always made.
     let mut fit_rng = Rng(seed.wrapping_mul(0x2545_f491_4f6c_dd1d) | 1);
-    let mut fit_job: Option<shuhari_core::session::SessionFitJob> = None;
+    let mut fit_job: Option<akone_core::session::SessionFitJob> = None;
     // Answers edited in Anki before an import draw from a stream of their own too; whether every basic note now answers alike, and each one's answer before.
     let mut answer_rng = Rng(seed.wrapping_mul(0x5851_f42d_4c95_7f2d) | 1);
     let answers_own: Vec<(i64, String)> = fixture
@@ -228,9 +228,9 @@ fn run(
             && rng.below(5) != 0
             && matches!(
                 session.efficiency_status().unwrap().status,
-                shuhari_core::efficiency::EfficiencyStatus::NotReady(
-                    shuhari_core::efficiency::EfficiencyNotReady::Stale { .. }
-                        | shuhari_core::efficiency::EfficiencyNotReady::Absent
+                akone_core::efficiency::EfficiencyStatus::NotReady(
+                    akone_core::efficiency::EfficiencyNotReady::Stale { .. }
+                        | akone_core::efficiency::EfficiencyNotReady::Absent
                 )
             )
             && table_build(&mut session, tables, &label)
@@ -406,7 +406,7 @@ fn run(
             18 if tabled
                 && !matches!(
                     session.efficiency_status().unwrap().status,
-                    shuhari_core::efficiency::EfficiencyStatus::Ready { .. }
+                    akone_core::efficiency::EfficiencyStatus::Ready { .. }
                 ) =>
             {
                 reached.rebuilt += u64::from(table_build(&mut session, tables, &label));
@@ -451,9 +451,9 @@ fn run(
             match fit_job.take() {
                 None => {
                     let request = if fit_rng.below(2) == 0 {
-                        shuhari_core::model_source::ModelFitRequest::Asked
+                        akone_core::model_source::ModelFitRequest::Asked
                     } else {
-                        shuhari_core::model_source::ModelFitRequest::Automatic
+                        akone_core::model_source::ModelFitRequest::Automatic
                     };
                     fit_job = Some(session.model_fit_job(&[1, 2], request).unwrap());
                 }
@@ -462,25 +462,25 @@ fn run(
                     let run = job
                         .run_with(NonZeroUsize::new(2).unwrap(), |_, seed| {
                             let mut parameters =
-                                shuhari_core::model::MODEL_DEFAULT_PARAMETERS.to_vec();
+                                akone_core::model::MODEL_DEFAULT_PARAMETERS.to_vec();
                             for start in &mut parameters[..4] {
                                 *start *= scale * (1.0 + seed as f32 / 100.0);
                             }
-                            Ok(shuhari_core::model::ModelFit {
+                            Ok(akone_core::model::ModelFit {
                                 parameters,
-                                fallback: shuhari_core::model::ModelFallback::None,
+                                fallback: akone_core::model::ModelFallback::None,
                             })
                         })
                         .unwrap();
                     match session.model_fit_store(run).unwrap() {
-                        shuhari_core::session::SessionFitStored::Written(fitted) => {
+                        akone_core::session::SessionFitStored::Written(fitted) => {
                             reached.fits += 1;
                             reached.fits_adopted += u64::from(fitted.adopted);
                             reached.fits_card_up += u64::from(
-                                session.phase() != shuhari_core::session::SessionPhase::Idle,
+                                session.phase() != akone_core::session::SessionPhase::Idle,
                             );
                         }
-                        shuhari_core::session::SessionFitStored::OutOfDate(_) => {
+                        akone_core::session::SessionFitStored::OutOfDate(_) => {
                             reached.fits_out_of_date += 1
                         }
                     }
@@ -495,12 +495,12 @@ fn run(
         if let Ok(outlook) = session.peek(SchedulerAsk::Next, IndicatorMinimum::Setting) {
             let indicator = outlook.indicator.as_ref().unwrap();
             match &indicator.efficiency {
-                shuhari_core::indicator::IndicatorEfficiency::Ready(efficient) => {
+                akone_core::indicator::IndicatorEfficiency::Ready(efficient) => {
                     reached.efficiency_ready += 1;
                     reached.efficiency_cards += efficient.cards.len() as u64;
                 }
-                shuhari_core::indicator::IndicatorEfficiency::NotReady(
-                    shuhari_core::efficiency::EfficiencyNotReady::Stale { .. },
+                akone_core::indicator::IndicatorEfficiency::NotReady(
+                    akone_core::efficiency::EfficiencyNotReady::Stale { .. },
                 ) => reached.efficiency_stale += 1,
                 _ => {}
             }
@@ -512,7 +512,7 @@ fn run(
             let survey = &outlook.decision.survey;
             reached.intake_closed += u64::from(!survey.intake.admitted);
             reached.deck_cost_own += u64::from(outlook.intake_cost.decks.iter().any(|deck| {
-                deck.minutes != shuhari_core::scheduler::SCHEDULER_NEW_CARD_FIRST_DAY_MINUTES
+                deck.minutes != akone_core::scheduler::SCHEDULER_NEW_CARD_FIRST_DAY_MINUTES
             }));
             reached.studied += u64::from(survey.intake.study_minutes > 0.0);
             reached.early_left_out +=
@@ -524,10 +524,10 @@ fn run(
                     .any(|waiting| matches!(waiting.wait, SchedulerWait::LearningHold { .. })),
             );
             reached.followup_offered += survey
-                .offered_count(shuhari_core::scheduler::SchedulerReason::LearningFollowup)
+                .offered_count(akone_core::scheduler::SchedulerReason::LearningFollowup)
                 as u64;
             reached.guessable_offered += u64::from(
-                survey.offered_count(shuhari_core::scheduler::SchedulerReason::EarlyGuessable) > 0,
+                survey.offered_count(akone_core::scheduler::SchedulerReason::EarlyGuessable) > 0,
             );
         }
     }
@@ -560,7 +560,7 @@ fn run(
             outlook
                 .decision
                 .survey
-                .offered_count(shuhari_core::scheduler::SchedulerReason::LearningFollowup)
+                .offered_count(akone_core::scheduler::SchedulerReason::LearningFollowup)
         }) as u64;
     for step in 0..4 {
         if let Ok(SessionNext::Presented(_)) = session.review_next() {
@@ -602,7 +602,7 @@ fn run(
         stepped_back |= event.time_ms < latest_ms;
         latest_ms = latest_ms.max(event.time_ms);
     }
-    let fold: Vec<i64> = shuhari_core::event_ledger::events_fold_order(&events)
+    let fold: Vec<i64> = akone_core::event_ledger::events_fold_order(&events)
         .iter()
         .map(|event| event.seq)
         .collect();
@@ -614,7 +614,7 @@ fn run(
     reached.clock_back += u64::from(stepped_back);
     let mut fresh = Session::new(
         session.into_store(),
-        shuhari_core::template::MediaBase::new(SESSION_MEDIA_BASE).unwrap(),
+        akone_core::template::MediaBase::new(SESSION_MEDIA_BASE).unwrap(),
     );
     match fresh.review_next() {
         Ok(SessionNext::Presented(_) | SessionNext::Nothing(_)) => {}
@@ -846,7 +846,7 @@ fn live_state_with_the_efficiency_table_built_always_equals_a_fresh_build_from_t
 /// Two decks of very different speed, the dear deck's cards answered in most of a minute and the Turkish ones in seconds: through random sittings, with corrections and abandonments, the live state equals a rebuild after every step, the dear deck's figure stays above the Turkish one, and each figure moves as its cards' first days end.
 #[test]
 fn two_decks_of_different_speed_keep_figures_apart_that_move_as_first_days_end() {
-    use shuhari_core::deck_cost::DeckCost;
+    use akone_core::deck_cost::DeckCost;
     use support::{
         DECK_COST_DEAR, DECK_COST_DEAR_LEARNED_FIRST, DECK_COST_DEAR_NEW_FIRST, deck_cost_fixture,
     };
@@ -863,7 +863,7 @@ fn two_decks_of_different_speed_keep_figures_apart_that_move_as_first_days_end()
             })
             .unwrap();
         let dear_card = |card_id: &str| {
-            let id = shuhari_core::event::card_id_anki_parse(card_id).unwrap();
+            let id = akone_core::event::card_id_anki_parse(card_id).unwrap();
             (DECK_COST_DEAR_NEW_FIRST..DECK_COST_DEAR_LEARNED_FIRST + 100).contains(&id)
         };
         let figures = |session: &mut Session| -> (DeckCost, DeckCost) {

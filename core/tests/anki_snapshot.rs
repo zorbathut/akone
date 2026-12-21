@@ -1,12 +1,12 @@
 mod support;
 
-use shuhari_core::store::AnkiImportReplace;
+use akone_core::store::AnkiImportReplace;
 use std::path::Path;
 
-use shuhari_core::anki_snapshot::{SnapshotStored, snapshot_path};
-use shuhari_core::event::EventBody;
-use shuhari_core::store::{AnkiImported, StorePaths};
-use shuhari_core::{Error, ErrorUser};
+use akone_core::anki_snapshot::{SnapshotStored, snapshot_path};
+use akone_core::event::EventBody;
+use akone_core::store::{AnkiImported, StorePaths};
+use akone_core::{Error, ErrorUser};
 use support::{
     AnkiFixture, Scene, collection_execute, dir_names, dir_state, error_user, path_with_suffix,
     sha256_hex, store_open,

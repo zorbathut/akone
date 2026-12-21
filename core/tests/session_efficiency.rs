@@ -4,21 +4,21 @@ mod support;
 
 use std::num::NonZeroUsize;
 
-use shuhari_core::efficiency::{
+use akone_core::efficiency::{
     EfficiencyEntry, EfficiencyKeyPart, EfficiencyNotReady, EfficiencyRecipe,
     EfficiencyReferenceNone, EfficiencyStatus, EfficiencyTable, EfficiencyUnsupported,
 };
-use shuhari_core::event::{EventBody, EventIndicatorReference, EventRevealButton};
-use shuhari_core::history::Grade;
-use shuhari_core::indicator::{
+use akone_core::event::{EventBody, EventIndicatorReference, EventRevealButton};
+use akone_core::history::Grade;
+use akone_core::indicator::{
     Indicator, IndicatorEfficiency, IndicatorEfficient, IndicatorMinimum, IndicatorReference,
     IndicatorReferenceKind,
 };
-use shuhari_core::model::{MODEL_DEFAULT_PARAMETERS, Model, ModelState};
-use shuhari_core::scheduler::{SCHEDULER_AHEAD_RECALL_MAX, SchedulerAsk};
-use shuhari_core::session::{Session, SessionEfficiencyStored, SessionNext};
-use shuhari_core::settings::SettingsChange;
-use shuhari_core::{Error, ErrorUser};
+use akone_core::model::{MODEL_DEFAULT_PARAMETERS, Model, ModelState};
+use akone_core::scheduler::{SCHEDULER_AHEAD_RECALL_MAX, SchedulerAsk};
+use akone_core::session::{Session, SessionEfficiencyStored, SessionNext};
+use akone_core::settings::SettingsChange;
+use akone_core::{Error, ErrorUser};
 use support::{AnkiFixture, SessionScene};
 
 /// A recipe small enough for a debug build.
@@ -91,7 +91,7 @@ fn review(session: &mut Session, grade: Grade) -> String {
 
 /// When a card's predicted recall falls below `threshold`, by the default model the scene runs.
 fn falls_below_ms(session: &mut Session, card_id: &str, threshold: f32) -> i64 {
-    let card = shuhari_core::event::card_id_anki_parse(card_id).unwrap();
+    let card = akone_core::event::card_id_anki_parse(card_id).unwrap();
     let memory = session.predict(card).unwrap().memory.unwrap();
     let state = ModelState::new(memory.stability, memory.difficulty, memory.stability_fast);
     Model::new(&MODEL_DEFAULT_PARAMETERS)

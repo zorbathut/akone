@@ -1,4 +1,4 @@
-// Generated from the Rust DTOs in app/src-tauri (src/generate.rs); do not edit. Regenerate with `SHUHARI_GENERATE=1 cargo test -p shuhari-app generated`.
+// Generated from the Rust DTOs in app/src-tauri (src/generate.rs); do not edit. Regenerate with `SHUHARI_GENERATE=1 cargo test -p akone-app generated`.
 
 /**
  * Where the expected answer seconds come from: the owner's medians, or a default with too few answers.
@@ -44,7 +44,7 @@ export type BrowseCard = { card_id: string, deck: string,
  */
 notetype?: string, tags: Array<string>, fields: Array<BrowseField>, 
 /**
- * Absent when Shuhari cannot show the card; `unsupported` says why.
+ * Absent when Akone cannot show the card; `unsupported` says why.
  */
 sides?: BrowseSides, unsupported?: string, reviews: number, state: BrowseState, 
 /**
@@ -60,7 +60,7 @@ anki_rows_dropped: number,
  */
 problem?: string, 
 /**
- * Absent with no model in use, or for a card Shuhari does not schedule or has no history.
+ * Absent with no model in use, or for a card Akone does not schedule or has no history.
  */
 prediction?: BrowsePrediction, };
 
@@ -96,14 +96,14 @@ due_at_ms?: number, };
 /**
  * One entry of a card's history.
  */
-export type BrowseReview = { "source": "anki", time_ms: number, grade?: 1 | 2 | 3 | 4, kind: number, role: BrowseAnkiRole, } | { "source": "shuhari", time_ms: number, grade?: 1 | 2 | 3 | 4, stuck: boolean, guessed: boolean, corrected: boolean, };
+export type BrowseReview = { "source": "anki", time_ms: number, grade?: 1 | 2 | 3 | 4, kind: number, role: BrowseAnkiRole, } | { "source": "akone", time_ms: number, grade?: 1 | 2 | 3 | 4, stuck: boolean, guessed: boolean, corrected: boolean, };
 
 /**
  * One listed card. The question and answer are plain text, cut to 200 characters.
  */
 export type BrowseRow = { card_id: string, deck: string, question: string, answer: string, 
 /**
- * Its Anki reviews and Shuhari reviews.
+ * Its Anki reviews and Akone reviews.
  */
 reviews: number, state: BrowseState, };
 
@@ -251,7 +251,7 @@ export type DeckPackageChosen = { "kind": "chosen", path: string, } | { "kind": 
 export type EfficiencyBuild = { "kind": "idle" } | { "kind": "running" } | { "kind": "failed" };
 
 /**
- * Why the efficiency table for the model and settings in use is not ready (`shuhari_core::efficiency::EfficiencyNotReady`).
+ * Why the efficiency table for the model and settings in use is not ready (`akone_core::efficiency::EfficiencyNotReady`).
  */
 export type EfficiencyNotReadyWhy = "absent" | "stale" | "unreadable" | "unsupported";
 
@@ -283,7 +283,7 @@ export type EventWritten = { event_id: string, kind: string, time_ms: number, wa
 export type FocusLapse = { lost_ms: number, regained_ms?: number, };
 
 /**
- * When a card's answer is common in its deck, one of the conditions of the guessable kind (`shuhari_core::guessable::GuessableShare::common`): on at least `share_cards` in every `share_of` of the deck's cards with an answer, in a deck of at least `deck_answered_min` of them.
+ * When a card's answer is common in its deck, one of the conditions of the guessable kind (`akone_core::guessable::GuessableShare::common`): on at least `share_cards` in every `share_of` of the deck's cards with an answer, in a deck of at least `deck_answered_min` of them.
  */
 export type GuessableCommon = { share_cards: number, share_of: number, deck_answered_min: number, };
 
@@ -337,7 +337,7 @@ export type ImportSummaryDeck = { package_file_name: string, remove_missing: boo
 decks_created: number, notes_added: number, notes_changed: number, notes_removed: number, cards_added: number, cards_removed: number, notetypes_added: number, notetypes_changed: number, };
 
 /**
- * What the usefulness indicator says for the scheduler's own choice now (`shuhari_core::indicator::Indicator`), with the numbers behind it. Minutes are of work at the expected minutes per card; rates are card-days per minute.
+ * What the usefulness indicator says for the scheduler's own choice now (`akone_core::indicator::Indicator`), with the numbers behind it. Minutes are of work at the expected minutes per card; rates are card-days per minute.
  */
 export type Indicator = { now_ms: number, level: IndicatorLevel, 
 /**
@@ -404,7 +404,7 @@ export type IndicatorAnswerSeconds = { recalled: number, not_recalled: number, s
 observations_min: number, };
 
 /**
- * Cards not due of one kind at or above an efficiency cut-off, and their expected minutes (`shuhari_core::indicator::IndicatorBand`).
+ * Cards not due of one kind at or above an efficiency cut-off, and their expected minutes (`akone_core::indicator::IndicatorBand`).
  */
 export type IndicatorBand = { cutoff: number, cards: number, minutes: number, };
 
@@ -417,7 +417,7 @@ export type IndicatorDeck = { deck_id: number, name: string, cards_left: number,
  */
 first_day_minutes: number, first_days: number, first_day_rough: boolean, 
 /**
- * Why its new cards out of their re-show gap do not come by themselves, when that is their own first day's cost (`shuhari_core::indicator::IndicatorDeckHeld`).
+ * Why its new cards out of their re-show gap do not come by themselves, when that is their own first day's cost (`akone_core::indicator::IndicatorDeckHeld`).
  */
 held?: IndicatorDeckHeld, };
 
@@ -427,42 +427,42 @@ held?: IndicatorDeckHeld, };
 export type IndicatorDeckHeld = { "kind": "room", first_day_minutes: number, room_minutes: number, } | { "kind": "target", first_day_minutes: number, target_minutes: number, };
 
 /**
- * The model's estimate of the efficiency of work not due (`shuhari_core::indicator::IndicatorEfficiency`).
+ * The model's estimate of the efficiency of work not due (`akone_core::indicator::IndicatorEfficiency`).
  */
 export type IndicatorEfficiency = { "kind": "not-ready", why: EfficiencyNotReadyWhy, detail: string, } | { "kind": "unreferenced", grid_states: number, over: ReferenceOver, detail: string, } | { "kind": "ready", reference: number, reference_states: number, over: ReferenceOver, grid_states: number, good: IndicatorBand, fair: IndicatorBand, low: IndicatorBand, guessable: IndicatorBand, guessable_common: GuessableCommon, };
 
 /**
- * The usefulness indicator's level (`shuhari_core::indicator::IndicatorLevel`): the owner's five, and `below-good` while the three lowest cannot be told apart (the efficiency of work not due is not estimated). A closed set: the core computes it now.
+ * The usefulness indicator's level (`akone_core::indicator::IndicatorLevel`): the owner's five, and `below-good` while the three lowest cannot be told apart (the efficiency of work not due is not estimated). A closed set: the core computes it now.
  */
 export type IndicatorLevel = "work-now" | "good-time" | "take-it-or-leave-it" | "time-to-burn" | "stop" | "below-good";
 
 /**
- * The minimum amount of work a level below work now was read against (`shuhari_core::indicator::IndicatorMinimum`): the setting's (`Indicator::amount_min_minutes`), to decide whether to start, as Home reads it; or none, while reviewing, as each card and the nothing-due screen carry it. A closed set: the core computes it now.
+ * The minimum amount of work a level below work now was read against (`akone_core::indicator::IndicatorMinimum`): the setting's (`Indicator::amount_min_minutes`), to decide whether to start, as Home reads it; or none, while reviewing, as each card and the nothing-due screen carry it. A closed set: the core computes it now.
  */
 export type IndicatorMinimum = "setting" | "zero";
 
 /**
- * Why the level is what it is and not the one above (`shuhari_core::indicator::IndicatorReason`), with the numbers the rule read; the core decides every case, and the front end only puts it in words. `minimum_minutes` is the minimum in force (0 while reviewing, as `minimum` says). `guessable` is the early work left out at `short`'s cut-off as it could be answered by guessing, when there is any.
+ * Why the level is what it is and not the one above (`akone_core::indicator::IndicatorReason`), with the numbers the rule read; the core decides every case, and the front end only puts it in words. `minimum_minutes` is the minimum in force (0 while reviewing, as `minimum` says). `guessable` is the early work left out at `short`'s cut-off as it could be answered by guessing, when there is any.
  */
 export type IndicatorReason = { "kind": "work-now", urgent: boolean, urgent_minutes: number, urgent_minutes_min: number, over_maximum: boolean, due_minutes: number, maximum_minutes: number, } | { "kind": "good-time", minimum: IndicatorMinimum, minimum_minutes: number, due?: IndicatorReasonSum, new_minutes?: number, urgent_judged: boolean, urgent_minutes: number, urgent_minutes_min: number, due_minutes: number, maximum_minutes: number, } | { "kind": "take-it-or-leave-it", minimum: IndicatorMinimum, minimum_minutes: number, reached: IndicatorReasonSum, short: IndicatorReasonSum, new: IndicatorReasonNew, guessable?: IndicatorReasonGuessable, } | { "kind": "time-to-burn", minimum: IndicatorMinimum, minimum_minutes: number, reached: IndicatorReasonSum, short: IndicatorReasonSum, new: IndicatorReasonNew, guessable?: IndicatorReasonGuessable, } | { "kind": "stop", minimum: IndicatorMinimum, minimum_minutes: number, short: IndicatorReasonSum, new: IndicatorReasonNew, guessable?: IndicatorReasonGuessable, } | { "kind": "below-good", minimum: IndicatorMinimum, minimum_minutes: number, short: IndicatorReasonSum, new: IndicatorReasonNew, };
 
 /**
- * Early work of the guessable kind left out at the cut-off a reason below a good time says fell short (`minutes`), and the level counting the guessable kind would give, when higher (`shuhari_core::indicator::IndicatorReasonGuessable`).
+ * Early work of the guessable kind left out at the cut-off a reason below a good time says fell short (`minutes`), and the level counting the guessable kind would give, when higher (`akone_core::indicator::IndicatorReasonGuessable`).
  */
 export type IndicatorReasonGuessable = { minutes: number, raise?: IndicatorReasonRaise, };
 
 /**
- * Why new cards do not make a good time, below one (`shuhari_core::indicator::IndicatorReasonNew`): no unseen card on offer, a daily target of 0, the cheapest new card's first day more than the whole target, the target used (new cards again at `admits_at_ms` if no more study comes; absent when the target leaves no room for one even then), or the new cards that fit (perhaps none) falling short of the minimum.
+ * Why new cards do not make a good time, below one (`akone_core::indicator::IndicatorReasonNew`): no unseen card on offer, a daily target of 0, the cheapest new card's first day more than the whole target, the target used (new cards again at `admits_at_ms` if no more study comes; absent when the target leaves no room for one even then), or the new cards that fit (perhaps none) falling short of the minimum.
  */
 export type IndicatorReasonNew = { "kind": "none-unseen" } | { "kind": "target-zero" } | { "kind": "too-dear", first_day_minutes: number, target_minutes: number, } | { "kind": "target-used", admits_at_ms?: number, } | { "kind": "short", minutes: number, };
 
 /**
- * The level counting the guessable kind would give, the cut-off it would be reached at, and the guessable minutes there (`shuhari_core::indicator::IndicatorReasonRaise`).
+ * The level counting the guessable kind would give, the cut-off it would be reached at, and the guessable minutes there (`akone_core::indicator::IndicatorReasonRaise`).
  */
 export type IndicatorReasonRaise = { level: IndicatorLevel, cutoff: number, minutes: number, };
 
 /**
- * Due work and early work at a cut-off, against the minimum in force (`shuhari_core::indicator::IndicatorReasonSum`): `total_minutes` is the sum the rule read, to be shown beside the minimum. With no efficiency estimate there is no early work.
+ * Due work and early work at a cut-off, against the minimum in force (`akone_core::indicator::IndicatorReasonSum`): `total_minutes` is the sum the rule read, to be shown beside the minimum. With no efficiency estimate there is no early work.
  */
 export type IndicatorReasonSum = { due_minutes: number, cutoff: number, early_minutes: number, total_minutes: number, };
 
@@ -477,12 +477,12 @@ export type IndicatorReference = { "kind": "known", u_ref: number, cards: number
 export type IndicatorReturning = { cards: number, first_at_ms: number, };
 
 /**
- * Cards left unfinished (`shuhari_core::indicator::IndicatorUnfinished`), shown beside the level: lapse returns on offer, failed earlier and due back, and cards in their first day, each with its minutes.
+ * Cards left unfinished (`akone_core::indicator::IndicatorUnfinished`), shown beside the level: lapse returns on offer, failed earlier and due back, and cards in their first day, each with its minutes.
  */
 export type IndicatorUnfinished = { returns_cards: number, returns_minutes: number, first_day_cards: number, first_day_minutes: number, };
 
 /**
- * How a new card's confirmation delay is chosen (`shuhari_core::event::EventLearningConfirm`): randomised per card, or fixed at a minute or ten. A closed set: the settings in force hold only words this version knows.
+ * How a new card's confirmation delay is chosen (`akone_core::event::EventLearningConfirm`): randomised per card, or fixed at a minute or ten. A closed set: the settings in force hold only words this version knows.
  */
 export type LearningConfirm = "randomised" | "1m" | "10m";
 
@@ -535,7 +535,7 @@ export type ModelFitSince = { event_id: string, time_ms: number,
 fit: boolean, };
 
 /**
- * Which of the two kinds of fit a model is, named for what it predicts (see `shuhari_core::model_fingerprint::ModelFitKind`). `other` carries a word a later version wrote in the log; a kind this version works out is never `other`.
+ * Which of the two kinds of fit a model is, named for what it predicts (see `akone_core::model_fingerprint::ModelFitKind`). `other` carries a word a later version wrote in the log; a kind this version works out is never `other`.
  */
 export type ModelKind = "recall-keeps-falling" | "recall-levels-off" | { "other": string };
 
@@ -545,7 +545,7 @@ export type ModelKind = "recall-keeps-falling" | "recall-levels-off" | { "other"
 export type ModelSource = "fit" | "frozen-file" | "default" | { "other": string };
 
 /**
- * The day's target and what holds new cards back (`shuhari_core::scheduler::SchedulerIntakeState`): study minutes in the last 24 hours (every showing, those of cards not yet due included, which the intake does not count: this is not the figure that holds new cards back), the minutes the cards in their first day still cost, whether new cards come by themselves, how many fit, and when they come again if not now.
+ * The day's target and what holds new cards back (`akone_core::scheduler::SchedulerIntakeState`): study minutes in the last 24 hours (every showing, those of cards not yet due included, which the intake does not count: this is not the figure that holds new cards back), the minutes the cards in their first day still cost, whether new cards come by themselves, how many fit, and when they come again if not now.
  */
 export type OutlookIntake = { study_minutes: number, target_minutes: number, learning_cards: number, learning_minutes: number, admitted: boolean, new_fit: number, admits_at_ms?: number, 
 /**
@@ -554,7 +554,7 @@ export type OutlookIntake = { study_minutes: number, target_minutes: number, lea
 cheapest_minutes?: number, };
 
 /**
- * Learners not yet reviewed (`shuhari_core::scheduler::SchedulerLearners`): re-shows, confirmations and follow-ups on offer, re-shows and confirmations waiting, and the earliest moment one is on offer.
+ * Learners not yet reviewed (`akone_core::scheduler::SchedulerLearners`): re-shows, confirmations and follow-ups on offer, re-shows and confirmations waiting, and the earliest moment one is on offer.
  */
 export type OutlookLearners = { on_offer: number, waiting: number, first_at_ms?: number, };
 
@@ -569,12 +569,12 @@ export type Overlay = { what: OverlayWhat, opened_ms: number, on_screen_ms?: num
 export type OverlayWhat = "card-detail";
 
 /**
- * What a reference (the reference rate of urgency, or the reference minute of efficiency) was taken over (`shuhari_core::indicator::IndicatorReferenceKind`): the collection's cards, or the efficiency table's grid states, the model's own, when the collection had only `collection_cards` (fewer than `collection_min`).
+ * What a reference (the reference rate of urgency, or the reference minute of efficiency) was taken over (`akone_core::indicator::IndicatorReferenceKind`): the collection's cards, or the efficiency table's grid states, the model's own, when the collection had only `collection_cards` (fewer than `collection_min`).
  */
 export type ReferenceOver = { "kind": "collection" } | { "kind": "model-grid", collection_cards: number, collection_min: number, };
 
 /**
- * Why there is no reference rate (`shuhari_core::indicator::IndicatorReferenceUnknown`).
+ * Why there is no reference rate (`akone_core::indicator::IndicatorReferenceUnknown`).
  */
 export type ReferenceUnknownWhy = { "kind": "too-few" } | { "kind": "not-positive", median: number, };
 
@@ -757,7 +757,7 @@ export type SelfdriveWindowSizeRequest = { width: number, height: number, };
 export type SettingsSetRequest = { recall_threshold?: number, reshow_gap_ms?: number, learning_confirm?: LearningConfirm, amount_min_minutes?: number, amount_max_minutes?: number, urgent_reference_multiple?: number, daily_target_minutes?: number, efficiency_good?: number, efficiency_fair?: number, efficiency_low?: number, refit_after_reviews?: number, };
 
 /**
- * The statistics of one scope as of now (`shuhari_core::stats::Stats`).
+ * The statistics of one scope as of now (`akone_core::stats::Stats`).
  */
 export type Stats = { today: StatsToday, 
 /**
@@ -777,7 +777,7 @@ started: Array<StatsTally>,
  */
 maturity?: Array<StatsMaturity>, 
 /**
- * Cards whose history cannot be built: their Shuhari showings are in no figure but the rolling 24 hours.
+ * Cards whose history cannot be built: their Akone showings are in no figure but the rolling 24 hours.
  */
 cards_unusable: number, };
 
@@ -804,7 +804,7 @@ export type StatsCardCounts = { new: number, learning: number, relearning: numbe
 /**
  * One local day's reviews, by source and kind. Days are counted from 1970-01-01, day 0, in the device's time zone.
  */
-export type StatsDay = { day: number, anki: StatsKinds, shuhari: StatsKinds, };
+export type StatsDay = { day: number, anki: StatsKinds, akone: StatsKinds, };
 
 /**
  * When the scheduled cards come due, by local day.
@@ -839,7 +839,7 @@ days: Array<StatsTally>, beyond: number, };
 export type StatsHour = { reviews: number, passed: number, };
 
 /**
- * Reviews by kind (`shuhari_core::stats::StatsKind`).
+ * Reviews by kind (`akone_core::stats::StatsKind`).
  */
 export type StatsKinds = { learn: StatsAmount, relearn: StatsAmount, young: StatsAmount, mature: StatsAmount, early: StatsAmount, };
 
@@ -900,9 +900,9 @@ export type StatsRetention = { today: StatsRetentionWindow, yesterday: StatsRete
 /**
  * True retention over one span of days.
  */
-export type StatsRetentionWindow = { span: StatsSpan, anki: StatsRetained, shuhari: StatsRetained, 
+export type StatsRetentionWindow = { span: StatsSpan, anki: StatsRetained, akone: StatsRetained, 
 /**
- * Of the Shuhari reviews counted, those whose record states the recall predicted when the card was picked, and the sum of it.
+ * Of the Akone reviews counted, those whose record states the recall predicted when the card was picked, and the sum of it.
  */
 predicted_reviews: number, predicted_sum: number, };
 
@@ -922,7 +922,7 @@ export type StatsToday = {
  */
 day: number, 
 /**
- * The last 24 hours as Home and the intake count them: Shuhari's showings only.
+ * The last 24 hours as Home and the intake count them: Akone's showings only.
  */
 rolling: StatsAmount, };
 
@@ -957,7 +957,7 @@ anki_import_path_here?: string,
  */
 deck_imports_stale: Array<string>, media?: StatusMedia, 
 /**
- * Cards of the latest import Shuhari cannot render, counted by reason, sorted by reason.
+ * Cards of the latest import Akone cannot render, counted by reason, sorted by reason.
  */
 unsupported: Array<StatusUnsupported>, conflicts_kept: number, conflicts_dropped: number, decks: Array<StatusDeck>, cards_left: Array<StatusCardLeft>, decks_missing: Array<number>, model?: StatusModel, models_unusable: Array<EventSkipped>, settings: StatusSettings, settings_unusable: Array<EventSkipped>, reviews: number, reviews_scripted: number, cards_excluded: Array<CardProblem>, 
 /**
@@ -989,7 +989,7 @@ name: string, filtered: boolean, cards: number,
  */
 suspended: number, unsupported: number, 
 /**
- * Cards Shuhari schedules; 0 unless handed over.
+ * Cards Akone schedules; 0 unless handed over.
  */
 eligible: number, 
 /**
@@ -1028,7 +1028,7 @@ seed_count?: number, loss?: number, training_targets?: number,
  */
 added_after_analysis?: string, 
 /**
- * For a fit: whether the app started it by itself, and whether, as an automatic first fit, it was chosen as the lowest loss of the kind whose recall keeps falling rather than the lowest of all (`shuhari_core::model_source::model_fit_choose`).
+ * For a fit: whether the app started it by itself, and whether, as an automatic first fit, it was chosen as the lowest loss of the kind whose recall keeps falling rather than the lowest of all (`akone_core::model_source::model_fit_choose`).
  */
 automatic: boolean, chosen_by_kind: boolean, 
 /**
@@ -1054,7 +1054,7 @@ export type StatusModelComparison = { fingerprint: StatusModelFingerprint, kind_
 flagged: boolean, };
 
 /**
- * A model's fingerprint (see `shuhari_core::model_fingerprint`).
+ * A model's fingerprint (see `akone_core::model_fingerprint`).
  */
 export type StatusModelFingerprint = { 
 /**
@@ -1075,7 +1075,7 @@ lapse_due: ModelDue, lapse_threshold: number,
 reviews_per_day: number, workload_days: number, workload_cards: number, workload_cards_unusable: number, workload_cards_capped: number, };
 
 /**
- * Fitting the model: what the app's fitting is doing, and where the model stands against the rule for fitting it automatically (`shuhari_core::model_source::model_refit_due`).
+ * Fitting the model: what the app's fitting is doing, and where the model stands against the rule for fitting it automatically (`akone_core::model_source::model_refit_due`).
  */
 export type StatusModelFit = { run: ModelFitRun, 
 /**
@@ -1092,7 +1092,7 @@ reviews_since: number, rows_changed_since: number, refit_after_reviews: number, 
  */
 export type StatusModelKept = { event_id: string, time_ms: number, seed_count: number, best_seed: number, best_loss: number, best_kind: ModelKind, incumbent_loss: number, incumbent_kind: ModelKind, margin_same_kind: number, margin_other_kind: number, training_targets: number, 
 /**
- * Whether the app started the refit by itself, and whether it kept the model in use only because an automatic refit never switches from the kind whose recall keeps falling to the one that levels off (`shuhari_core::model_source::model_fit_choose`).
+ * Whether the app started the refit by itself, and whether it kept the model in use only because an automatic refit never switches from the kind whose recall keeps falling to the one that levels off (`akone_core::model_source::model_fit_choose`).
  */
 automatic: boolean, kind_guard: boolean, 
 /**
@@ -1120,7 +1120,7 @@ returning_next_at_ms?: number, anomalies: Array<SchedulerAnomaly>, cards_exclude
 
 export type StatusSettings = { recall_threshold: number, reshow_gap_ms: number, learning_confirm: LearningConfirm, 
 /**
- * The usefulness indicator's settings (see `shuhari_core::settings::Settings`).
+ * The usefulness indicator's settings (see `akone_core::settings::Settings`).
  */
 amount_min_minutes: number, amount_max_minutes: number, 
 /**
@@ -1164,7 +1164,7 @@ export type SyncFileKind = "snapshot" | "manifest" | "media";
 export type SyncImportStopped = { event_id: string, file_kind: SyncFileKind, name: string, };
 
 /**
- * How the device joined the account (`shuhari_sync::account::AccountJoined`).
+ * How the device joined the account (`akone_sync::account::AccountJoined`).
  */
 export type SyncJoined = "set-up" | "signed-in" | "signed-in-code-refused";
 
@@ -1185,7 +1185,7 @@ export type SyncMediaHere = { here: number, wanted: number, };
 export type SyncOff = "development-build" | "selfdrive-script" | "selfdrive-store-set-up";
 
 /**
- * A new password for the account, as the user typed it (twice, compared on Home); checked as `shuhari-cli sync-password` checks it (`shuhari_sync::account::account_password_change`).
+ * A new password for the account, as the user typed it (twice, compared on Home); checked as `akone-cli sync-password` checks it (`akone_sync::account::account_password_change`).
  */
 export type SyncPasswordChangeRequest = { new_password: string, };
 
@@ -1195,7 +1195,7 @@ export type SyncPasswordChangeRequest = { new_password: string, };
 export type SyncRoundPhase = "exchanging" | "media";
 
 /**
- * The settings to sync with a server, as the user typed them; checked and used as `shuhari-cli sync-setup` uses them (`shuhari_sync::account::account_join`).
+ * The settings to sync with a server, as the user typed them; checked and used as `akone-cli sync-setup` uses them (`akone_sync::account::account_join`).
  */
 export type SyncSetupRequest = { server_url: string, user: string, password: string, 
 /**

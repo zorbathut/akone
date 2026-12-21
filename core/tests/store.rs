@@ -1,13 +1,13 @@
 mod support;
 
-use shuhari_core::store::AnkiImportReplace;
+use akone_core::store::AnkiImportReplace;
 use std::path::{Path, PathBuf};
 
+use akone_core::ErrorUser;
+use akone_core::event::EventBody;
+use akone_core::store::{STORE_FORMAT_VERSION, Store, StoreBackup, StoreOpenMode, StorePaths};
+use akone_core::store_event::{EVENT_FORMAT_VERSION, event_export_jsonl};
 use rusqlite::Connection;
-use shuhari_core::ErrorUser;
-use shuhari_core::event::EventBody;
-use shuhari_core::store::{STORE_FORMAT_VERSION, Store, StoreBackup, StoreOpenMode, StorePaths};
-use shuhari_core::store_event::{EVENT_FORMAT_VERSION, event_export_jsonl};
 use support::{
     ClockFake, RandomFake, Scene, dir_names, error_user, store_open, store_open_at, store_open_mode,
 };
@@ -668,7 +668,7 @@ fn store_fixture_v1_loads() {
     assert!(store.index_inconsistencies().unwrap().is_empty());
 }
 
-/// Writes the v1 fixture. Run once, by hand, when the fixture was first made: `SHUHARI_FIXTURE_OUT=<dir> cargo test -p shuhari-core --test store -- --ignored store_fixture_v1_write`. Never rerun it to "update" the checked-in fixture.
+/// Writes the v1 fixture. Run once, by hand, when the fixture was first made: `SHUHARI_FIXTURE_OUT=<dir> cargo test -p akone-core --test store -- --ignored store_fixture_v1_write`. Never rerun it to "update" the checked-in fixture.
 #[test]
 #[ignore]
 fn store_fixture_v1_write() {
@@ -707,11 +707,11 @@ fn store_fixture_v1_write() {
 
 #[test]
 fn store_ledger_kept_is_the_log_s_after_each_append_and_after_a_write_past_the_store() {
-    use shuhari_core::event_ledger::EventLedger;
-    use shuhari_core::settings::SettingsChange;
+    use akone_core::event_ledger::EventLedger;
+    use akone_core::settings::SettingsChange;
     let scene = support::SessionScene::with_fixture(&support::AnkiFixture::review_deck_wide(3));
     let mut session = scene.session();
-    let fresh = |session: &mut shuhari_core::session::Session| {
+    let fresh = |session: &mut akone_core::session::Session| {
         EventLedger::read(&session.store().events().unwrap())
     };
     let before = session.store().ledger().unwrap();
@@ -815,7 +815,7 @@ fn log_schema(log: &Path) -> Vec<String> {
 }
 
 /// A store of format 2 with one import, and the events it has to send.
-fn store_sender() -> (Scene, Vec<(i64, shuhari_core::store_event::EventWire)>) {
+fn store_sender() -> (Scene, Vec<(i64, akone_core::store_event::EventWire)>) {
     let scene = Scene::new();
     let mut store = support::store_open_at(&scene.data, 1_800_000_000_000, 41);
     store
@@ -868,9 +868,9 @@ fn store_v1_is_brought_to_v2_by_its_first_merge_after_a_backup() {
     let log = StorePaths::new(&data).log;
     let store = store_open_mode(&data, StoreOpenMode::Existing).unwrap();
     let backups_before = dir_names(&StorePaths::new(&data).backups);
-    let mut session = shuhari_core::session::Session::new(
+    let mut session = akone_core::session::Session::new(
         store,
-        shuhari_core::template::MediaBase::new(support::SESSION_MEDIA_BASE).unwrap(),
+        akone_core::template::MediaBase::new(support::SESSION_MEDIA_BASE).unwrap(),
     );
     let (sender, batch) = store_sender();
     support::store_files_copy(&sender.data, &data);
@@ -905,9 +905,9 @@ fn store_v1_is_not_migrated_without_its_backup() {
     let schema = log_schema(&StorePaths::new(&data).log_legacy);
     let log = StorePaths::new(&data).log;
     let store = store_open_mode(&data, StoreOpenMode::Existing).unwrap();
-    let mut session = shuhari_core::session::Session::new(
+    let mut session = akone_core::session::Session::new(
         store,
-        shuhari_core::template::MediaBase::new(support::SESSION_MEDIA_BASE).unwrap(),
+        akone_core::template::MediaBase::new(support::SESSION_MEDIA_BASE).unwrap(),
     );
     // A file where the backups directory should be (the one opening wrote moved aside) makes the backup fail.
     let backups = StorePaths::new(&data).backups;
@@ -917,7 +917,7 @@ fn store_v1_is_not_migrated_without_its_backup() {
     support::store_files_copy(&sender.data, &data);
     assert!(matches!(
         session.events_merge(&batch, &[], "m", 1),
-        Err(shuhari_core::Error::Io { path, .. }) if path == backups
+        Err(akone_core::Error::Io { path, .. }) if path == backups
     ));
     drop(session);
     assert_eq!(log_format_version(&log), 1, "left at format 1");
@@ -929,13 +929,13 @@ fn store_v1_is_not_migrated_without_its_backup() {
 fn v1_session(
     root: &Path,
     clock: &support::ClockManual,
-) -> (shuhari_core::session::Session, PathBuf) {
+) -> (akone_core::session::Session, PathBuf) {
     let data = root.join("data");
     copy_dir(&fixture_dir().join("data"), &data);
     let store = support::store_open_clock(&data, clock, 43);
-    let session = shuhari_core::session::Session::new(
+    let session = akone_core::session::Session::new(
         store,
-        shuhari_core::template::MediaBase::new(support::SESSION_MEDIA_BASE).unwrap(),
+        akone_core::template::MediaBase::new(support::SESSION_MEDIA_BASE).unwrap(),
     );
     (session, StorePaths::new(&data).log)
 }
@@ -952,7 +952,7 @@ fn store_v1_merging_nothing_or_a_conflict_is_left_at_format_1_byte_for_byte() {
     assert!(std::fs::read(&log).unwrap() == before, "nothing written");
     // A batch whose one new event comes with an event it holds, altered.
     let held = session.store().events().unwrap().remove(0);
-    let mut altered = shuhari_core::store_event::EventWire::of_record(&held);
+    let mut altered = akone_core::store_event::EventWire::of_record(&held);
     altered.time_ms += 1;
     let (_sender, mut batch) = store_sender();
     batch.push((2, altered));

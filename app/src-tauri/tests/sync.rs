@@ -7,6 +7,24 @@ use std::sync::mpsc::channel;
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
+use akone_core::event_ledger::events_fold_order;
+use akone_core::model::{ModelError, ModelFit, ModelItems, model_fit};
+use akone_core::store_event::EventWire;
+use akone_core::store_file::FileKind;
+use akone_core::template::MediaBase;
+use akone_core::test_support::{
+    AnkiFixture, FIXTURE_DECK_TURKISH, PackageFixture, RandomFake, SessionScene, card_turkish,
+    note_basic, turkish_export,
+};
+use akone_server::{ServerPaths, serve, user_add, user_reset};
+use akone_sync::account::{account_join, account_password_change};
+use akone_sync::config::{SyncConfig, sync_config_path, sync_config_read};
+use akone_sync::crypt::{CRYPT_EVENT_VERSION, event_associated, record_seal};
+use akone_sync::encrypted::EncryptedRemote;
+use akone_sync::http::HttpTransport;
+use akone_sync::protocol::protocol_setup_code_canonical;
+use akone_sync::transport::{RecordSealed, SyncTransport};
+use akone_sync::{RemoteInfo, RemotePage, SyncError, SyncRemote};
 use shuhari_app::app_state::{AppState, BACKUP_EVERY_WRITES};
 use shuhari_app::commands;
 use shuhari_app::dto::{
@@ -20,24 +38,6 @@ use shuhari_app::dto::{
 use shuhari_app::media_scheme::{MEDIA_BASE_URL, media_respond};
 use shuhari_app::model_fit_run::ModelFitRunner;
 use shuhari_app::sync_run::{SYNC_PUSH_AFTER_ANSWER_MIN_MS, SyncAllowance, SyncRemoteOpen};
-use shuhari_core::event_ledger::events_fold_order;
-use shuhari_core::model::{ModelError, ModelFit, ModelItems, model_fit};
-use shuhari_core::store_event::EventWire;
-use shuhari_core::store_file::FileKind;
-use shuhari_core::template::MediaBase;
-use shuhari_core::test_support::{
-    AnkiFixture, FIXTURE_DECK_TURKISH, PackageFixture, RandomFake, SessionScene, card_turkish,
-    note_basic, turkish_export,
-};
-use shuhari_server::{ServerPaths, serve, user_add, user_reset};
-use shuhari_sync::account::{account_join, account_password_change};
-use shuhari_sync::config::{SyncConfig, sync_config_path, sync_config_read};
-use shuhari_sync::crypt::{CRYPT_EVENT_VERSION, event_associated, record_seal};
-use shuhari_sync::encrypted::EncryptedRemote;
-use shuhari_sync::http::HttpTransport;
-use shuhari_sync::protocol::protocol_setup_code_canonical;
-use shuhari_sync::transport::{RecordSealed, SyncTransport};
-use shuhari_sync::{RemoteInfo, RemotePage, SyncError, SyncRemote};
 use tauri::http::{Method, Request, StatusCode};
 
 const USER: &str = "owner";
@@ -62,7 +62,7 @@ fn server_serve(dir: &Path) -> (String, ServerPaths) {
         serve(
             serving,
             "127.0.0.1:0",
-            shuhari_server::ServerLimits::DEFAULT,
+            akone_server::ServerLimits::DEFAULT,
             move |address| sender.send(address).unwrap(),
         )
         .unwrap();
@@ -178,7 +178,7 @@ fn hook_none() -> CallHook {
 
 fn fit_runner_unused() -> ModelFitRunner {
     Arc::new(
-        |_| -> Result<shuhari_core::session::SessionFitRun, ErrorReport> {
+        |_| -> Result<akone_core::session::SessionFitRun, ErrorReport> {
             panic!("this test starts no fit")
         },
     )
@@ -1175,11 +1175,11 @@ fn setup_closed(state: &AppState) {
     let config = SyncConfig::new(
         &base_closed(),
         USER,
-        &shuhari_sync::crypt::PasswordKeys::of_stretched(&[3; 64]),
-        &shuhari_sync::crypt::MasterKey::random(),
+        &akone_sync::crypt::PasswordKeys::of_stretched(&[3; 64]),
+        &akone_sync::crypt::MasterKey::random(),
     )
     .unwrap();
-    shuhari_sync::config::sync_config_write(state.paths(), &config).unwrap();
+    akone_sync::config::sync_config_write(state.paths(), &config).unwrap();
     state.sync().settings_changed();
 }
 
@@ -1332,7 +1332,7 @@ fn the_sync_state_never_holds_the_password_and_setting_up_checks_as_the_command_
     // Plain HTTP to another machine is marked: settings for one written as setting up would write them (setting up itself would have to reach it).
     let mut plain = account_join(&base, USER, PASSWORD, None).unwrap().0;
     plain.server_url = "http://192.0.2.1:8470".to_string();
-    shuhari_sync::config::sync_config_write(state.paths(), &plain).unwrap();
+    akone_sync::config::sync_config_write(state.paths(), &plain).unwrap();
     assert!(matches!(
         commands::sync_state(&state).unwrap().config,
         SyncConfigState::SetUp {
@@ -1565,7 +1565,7 @@ fn an_app_whose_sync_is_withheld_reaches_no_server_though_its_store_is_set_up() 
         .unwrap(),
     );
     ready(&state, &scene);
-    shuhari_sync::config::sync_config_write(
+    akone_sync::config::sync_config_write(
         state.paths(),
         &account_join(&base, USER, PASSWORD, None).unwrap().0,
     )
@@ -1640,7 +1640,7 @@ fn a_round_that_fails_receiving_keeps_what_its_sending_noticed() {
         .into_iter()
         .find(|file| file.kind == FileKind::Snapshot)
         .unwrap();
-    std::fs::remove_file(shuhari_core::store_file::file_path(
+    std::fs::remove_file(akone_core::store_file::file_path(
         desktop.paths(),
         FileKind::Snapshot,
         &snapshot.name,
@@ -2186,12 +2186,12 @@ fn nothing_secret_reaches_what_the_app_shows_or_logs() {
     // What it printed is what is to be searched: the states, a round refused, and a join refused.
     for expected in [
         "test: state {",
-        "shuhari: sync: the round failed",
-        "shuhari: sync: a step on the account failed",
+        "akone: sync: the round failed",
+        "akone: sync: a step on the account failed",
     ] {
         assert!(printed.contains(expected), "{expected:?} in {printed}");
     }
-    let config = sync_config_read(&shuhari_core::store::StorePaths::new(&data)).unwrap();
+    let config = sync_config_read(&akone_core::store::StorePaths::new(&data)).unwrap();
     // Each password's `auth` depends on the account salt it was stretched with, which each change draws anew: the last is in the settings, the others are gone with their salts.
     let mut secrets: Vec<String> = [PASSWORD, PASSWORD_NEW, PASSWORD_THIRD]
         .iter()

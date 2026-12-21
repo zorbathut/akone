@@ -47,7 +47,7 @@ function visibilityChanged(event: Event): void {
 <div class="shell">
   {#if model.fatal !== undefined}
     <main class="fatal">
-      <h1>Shuhari cannot go on</h1>
+      <h1>Akone cannot go on</h1>
       <p data-fatal>{model.fatal}</p>
     </main>
   {:else}

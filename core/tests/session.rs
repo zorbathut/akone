@@ -2,20 +2,20 @@
 
 mod support;
 
-use shuhari_core::event::{
+use akone_core::event::{
     EventBody, EventFocusLapse, EventOverlay, EventOverlayWhat, EventResponseMode,
     EventRevealButton, EventReview, EventReviewAbandoned, EventSchedulerAnomalyKind,
     EventSchedulerPick, EventSchedulerReason, card_id_anki,
 };
-use shuhari_core::history::Grade;
-use shuhari_core::indicator::IndicatorMinimum;
-use shuhari_core::model_source::ModelInUse;
-use shuhari_core::scheduler::SchedulerAsk;
-use shuhari_core::session::{Session, SessionNext, SessionPhase, SessionPresented};
-use shuhari_core::settings::{SETTINGS_RECALL_THRESHOLD_DEFAULT, SETTINGS_RESHOW_GAP_MS_DEFAULT};
-use shuhari_core::store::AnkiImportReplace;
-use shuhari_core::store_event::EventRecord;
-use shuhari_core::{Error, ErrorUser};
+use akone_core::history::Grade;
+use akone_core::indicator::IndicatorMinimum;
+use akone_core::model_source::ModelInUse;
+use akone_core::scheduler::SchedulerAsk;
+use akone_core::session::{Session, SessionNext, SessionPhase, SessionPresented};
+use akone_core::settings::{SETTINGS_RECALL_THRESHOLD_DEFAULT, SETTINGS_RESHOW_GAP_MS_DEFAULT};
+use akone_core::store::AnkiImportReplace;
+use akone_core::store_event::EventRecord;
+use akone_core::{Error, ErrorUser};
 use support::{
     FIXTURE_DECK_DEFAULT, FIXTURE_DECK_TURKISH, REVIEW_CARD_LEARNED, REVIEW_CARD_NEW_EARLY,
     REVIEW_CARD_NEW_LATE, SESSION_MEDIA_BASE, SessionScene, error_user,
@@ -116,13 +116,13 @@ fn peek_counts_the_new_cards_available_now() {
         .unwrap();
     assert!(matches!(
         outlook.decision.choice,
-        shuhari_core::scheduler::SchedulerChoice::Card(_)
+        akone_core::scheduler::SchedulerChoice::Card(_)
     ));
     assert_eq!(
         outlook
             .decision
             .survey
-            .offered_count(shuhari_core::scheduler::SchedulerReason::New),
+            .offered_count(akone_core::scheduler::SchedulerReason::New),
         2
     );
     let card = presented(session.review_new().unwrap());
@@ -137,7 +137,7 @@ fn peek_counts_the_new_cards_available_now() {
             .unwrap()
             .decision
             .survey
-            .offered_count(shuhari_core::scheduler::SchedulerReason::New),
+            .offered_count(akone_core::scheduler::SchedulerReason::New),
         1
     );
 }
@@ -216,7 +216,7 @@ fn show_then_grade_appends_one_complete_review() {
         (None, None)
     );
     assert_eq!(review.scripted, None);
-    assert_eq!(review.client.as_ref().unwrap().name, "shuhari-test");
+    assert_eq!(review.client.as_ref().unwrap().name, "akone-test");
     assert_eq!(
         review.focus_lapses,
         vec![lapse(5_100, Some(5_200)), lapse(6_600, None)]
@@ -301,7 +301,7 @@ fn every_event_names_the_program_that_wrote_it() {
     for event in session.store().events().unwrap() {
         let client: serde_json::Value =
             serde_json::from_str::<serde_json::Value>(&event.payload).unwrap()["client"].clone();
-        assert_eq!(client["name"], "shuhari-test", "{}", event.kind);
+        assert_eq!(client["name"], "akone-test", "{}", event.kind);
         assert_eq!(client["version"], "0.0.0-test", "{}", event.kind);
     }
 }
@@ -328,9 +328,9 @@ fn a_new_card_pick_records_the_new_cards_it_chose_among() {
 }
 
 /// The paced scheduler's constants, all recorded, with the picked card's confirmation delay; an assignment exactly on a pick that fixes or uses that delay (the delay being randomised, as it is by default).
-fn assert_constants_recorded(scheduler: &shuhari_core::event::EventSchedulerRecord) {
-    use shuhari_core::event::EventSchedulerDueOrder;
-    use shuhari_core::scheduler::{
+fn assert_constants_recorded(scheduler: &akone_core::event::EventSchedulerRecord) {
+    use akone_core::event::EventSchedulerDueOrder;
+    use akone_core::scheduler::{
         SCHEDULER_AHEAD_RECALL_MAX, SCHEDULER_LAPSE_RETURN_MS, SCHEDULER_LAPSE_RETURN_SHOWINGS,
         SCHEDULER_LEARNING_HOLD_MS,
     };
@@ -662,13 +662,13 @@ fn corrections_go_by_time_and_by_write_order_at_one_clock_reading_and_never_stop
     assert_schedulable(&mut session);
     let mut fresh = Session::new(
         session.into_store(),
-        shuhari_core::template::MediaBase::new(SESSION_MEDIA_BASE).unwrap(),
+        akone_core::template::MediaBase::new(SESSION_MEDIA_BASE).unwrap(),
     );
     fresh
         .peek(SchedulerAsk::Next, IndicatorMinimum::Setting)
         .unwrap();
     // The corrections go by time: the Good, written with the clock an hour back, sorts first; of the Hard and the Easy, at one clock reading, the one written later counts.
-    let collected = shuhari_core::card_history::collection_inputs(fresh.store()).unwrap();
+    let collected = akone_core::card_history::collection_inputs(fresh.store()).unwrap();
     let in_force = collected.inputs.cards[&REVIEW_CARD_LEARNED]
         .review_in_force(&review.event_id)
         .unwrap()
@@ -1181,7 +1181,7 @@ fn the_media_resolver_is_shared_across_threads_and_follows_imports() {
     scene.scene.media_put("house.jpg", b"one");
     let mut session = scene.session();
     let resolver = session.media_resolver().unwrap();
-    let base = shuhari_core::template::MediaBase::new(SESSION_MEDIA_BASE)
+    let base = akone_core::template::MediaBase::new(SESSION_MEDIA_BASE)
         .unwrap()
         .with_versions(resolver.versions());
     let on_another_thread = {
@@ -1257,8 +1257,7 @@ fn an_import_prepared_on_another_thread_commits_while_reviews_go_on() {
     let paths = session.store().paths().clone();
     let collection = scene.scene.collection.clone();
     std::thread::scope(|scope| {
-        let preparing =
-            scope.spawn(|| shuhari_core::store::anki_import_prepare(&paths, &collection));
+        let preparing = scope.spawn(|| akone_core::store::anki_import_prepare(&paths, &collection));
         up(&mut session);
         session
             .review_reveal(EventRevealButton::Show, 2, vec![])
@@ -1481,7 +1480,7 @@ fn a_correction_changes_something_and_never_marks_a_stuck_press_as_a_guess() {
 
 #[test]
 fn every_setting_is_stated_in_force_and_checked_before_it_is_written() {
-    use shuhari_core::settings::{SETTINGS_AMOUNT_MAX_MINUTES_DEFAULT, SettingsChange};
+    use akone_core::settings::{SETTINGS_AMOUNT_MAX_MINUTES_DEFAULT, SettingsChange};
     let scene = SessionScene::new();
     let mut session = scene.session();
     let written = session
@@ -1576,7 +1575,7 @@ fn a_prediction_counts_lapses_without_first_exposures() {
         .unwrap();
     session.review_continue(3, 4, vec![], Vec::new()).unwrap();
     let new = session
-        .predict(shuhari_core::event::card_id_anki_parse(&card.card_id).unwrap())
+        .predict(akone_core::event::card_id_anki_parse(&card.card_id).unwrap())
         .unwrap();
     assert_eq!((new.lapses, new.first_exposures), (0, 1));
 }
@@ -1592,7 +1591,7 @@ fn answer(session: &mut Session, grade: Grade) -> EventRecord {
         .event
 }
 
-fn lapse_returns(session: &mut Session) -> shuhari_core::scheduler::SchedulerLapseReturns {
+fn lapse_returns(session: &mut Session) -> akone_core::scheduler::SchedulerLapseReturns {
     session
         .peek(SchedulerAsk::Next, IndicatorMinimum::Setting)
         .unwrap()
@@ -1604,7 +1603,7 @@ fn lapse_returns(session: &mut Session) -> shuhari_core::scheduler::SchedulerLap
 /// How the learned card stands now: on offer with a reason, or waiting with why.
 fn learned_standing(
     session: &mut Session,
-) -> Result<shuhari_core::scheduler::SchedulerReason, shuhari_core::scheduler::SchedulerWait> {
+) -> Result<akone_core::scheduler::SchedulerReason, akone_core::scheduler::SchedulerWait> {
     let survey = session
         .peek(SchedulerAsk::Next, IndicatorMinimum::Setting)
         .unwrap()
@@ -1635,8 +1634,8 @@ fn learned_lapse(session: &mut Session) -> i64 {
 }
 
 #[test]
-fn a_lapse_in_shuhari_returns_ten_minutes_later_once_with_every_card_on_offer_recorded() {
-    use shuhari_core::scheduler::{SCHEDULER_LAPSE_RETURN_MS, SchedulerLapseReturns};
+fn a_lapse_in_akone_returns_ten_minutes_later_once_with_every_card_on_offer_recorded() {
+    use akone_core::scheduler::{SCHEDULER_LAPSE_RETURN_MS, SchedulerLapseReturns};
     let scene = SessionScene::new();
     let mut session = scene.session();
     let lapse_ms = learned_lapse(&mut session);
@@ -1711,14 +1710,14 @@ fn a_lapse_in_shuhari_returns_ten_minutes_later_once_with_every_card_on_offer_re
     assert_eq!(lapse_returns(&mut session).pending, 0);
     assert_eq!(
         learned_standing(&mut session),
-        Err(shuhari_core::scheduler::SchedulerWait::ReshowGap)
+        Err(akone_core::scheduler::SchedulerWait::ReshowGap)
     );
     assert_schedulable(&mut session);
 }
 
 #[test]
 fn a_lapse_returns_after_thirty_showings_of_other_cards_when_they_come_sooner() {
-    use shuhari_core::scheduler::{
+    use akone_core::scheduler::{
         SCHEDULER_LAPSE_RETURN_MS, SCHEDULER_LAPSE_RETURN_SHOWINGS, SchedulerWait,
     };
     let scene = SessionScene::new();
@@ -1767,7 +1766,7 @@ fn a_lapse_returns_after_thirty_showings_of_other_cards_when_they_come_sooner() 
 
 /// The learned card's lapse return, if one is waiting: the showings of other cards since its lapse.
 fn learned_lapse_showings(session: &mut Session) -> Option<u64> {
-    use shuhari_core::scheduler::SchedulerWait;
+    use akone_core::scheduler::SchedulerWait;
     let survey = session
         .peek(SchedulerAsk::Next, IndicatorMinimum::Setting)
         .unwrap()
@@ -1821,20 +1820,20 @@ fn a_correction_that_makes_or_unmakes_a_lapse_starts_or_ends_its_return() {
         .unwrap();
     let mut fresh = Session::new(
         session.into_store(),
-        shuhari_core::template::MediaBase::new(SESSION_MEDIA_BASE).unwrap(),
+        akone_core::template::MediaBase::new(SESSION_MEDIA_BASE).unwrap(),
     );
     assert_eq!(learned_lapse_showings(&mut fresh), Some(2));
 }
 
 #[test]
 fn a_pending_lapse_return_outlasts_a_restart_and_waits_however_long() {
-    use shuhari_core::scheduler::SCHEDULER_LAPSE_RETURN_MS;
+    use akone_core::scheduler::SCHEDULER_LAPSE_RETURN_MS;
     let scene = SessionScene::new();
     let mut session = scene.session();
     let lapse_ms = learned_lapse(&mut session);
     let mut fresh = Session::new(
         session.into_store(),
-        shuhari_core::template::MediaBase::new(SESSION_MEDIA_BASE).unwrap(),
+        akone_core::template::MediaBase::new(SESSION_MEDIA_BASE).unwrap(),
     );
     assert_eq!(
         lapse_returns(&mut fresh).first_at_ms,
@@ -1854,8 +1853,8 @@ fn a_pending_lapse_return_outlasts_a_restart_and_waits_however_long() {
 
 #[test]
 fn a_card_not_yet_due_is_put_up_by_the_scheduler_once_its_recall_falls_below_the_limit() {
-    use shuhari_core::model::{MODEL_DEFAULT_PARAMETERS, Model};
-    use shuhari_core::scheduler::SCHEDULER_AHEAD_RECALL_MAX;
+    use akone_core::model::{MODEL_DEFAULT_PARAMETERS, Model};
+    use akone_core::scheduler::SCHEDULER_AHEAD_RECALL_MAX;
     let scene = SessionScene::with_fixture(&{
         let mut fixture = support::AnkiFixture::review_deck();
         fixture
@@ -1868,7 +1867,7 @@ fn a_card_not_yet_due_is_put_up_by_the_scheduler_once_its_recall_falls_below_the
     answer(&mut session, Grade::Good);
     // When the card's recall falls below the limit on cards not due, and below the threshold, by the model in use (the frozen file holds the defaults).
     let model = Model::new(&MODEL_DEFAULT_PARAMETERS).unwrap();
-    let inputs = shuhari_core::card_history::collection_inputs(session.store()).unwrap();
+    let inputs = akone_core::card_history::collection_inputs(session.store()).unwrap();
     let history = inputs.inputs.cards[&REVIEW_CARD_LEARNED]
         .history(REVIEW_CARD_LEARNED)
         .unwrap();
@@ -1932,7 +1931,7 @@ fn a_card_not_yet_due_is_put_up_by_the_scheduler_once_its_recall_falls_below_the
 
 #[test]
 fn a_failed_lapse_return_waits_for_the_spacing_again_and_a_pass_ends_it() {
-    use shuhari_core::scheduler::{SCHEDULER_LAPSE_RETURN_MS, SchedulerWait};
+    use akone_core::scheduler::{SCHEDULER_LAPSE_RETURN_MS, SchedulerWait};
     let scene = SessionScene::with_fixture(&{
         let mut fixture = support::AnkiFixture::review_deck();
         fixture
@@ -1974,7 +1973,7 @@ fn a_failed_lapse_return_waits_for_the_spacing_again_and_a_pass_ends_it() {
 
 #[test]
 fn a_record_s_full_survey_is_worked_out_again_from_the_log_before_it() {
-    use shuhari_core::event::EventSchedulerReason;
+    use akone_core::event::EventSchedulerReason;
     let scene = SessionScene::new();
     let mut session = scene.session();
     // A due pick that lapses; a new card the scheduler picks with study already counted against the day's target, failed; one asked for, passed; then the learner, the confirmation and the lapse's return as they come, and a card not yet due.
@@ -2035,8 +2034,10 @@ fn a_record_s_full_survey_is_worked_out_again_from_the_log_before_it() {
         .iter()
         .map(|checked| (checked.reason.clone(), checked.user_override))
         .collect();
-    assert!(checked.iter().all(|checked| checked.efficiency
-        == shuhari_core::session::SessionRecordEfficiency::NotEstimated));
+    assert!(
+        checked.iter().all(|checked| checked.efficiency
+            == akone_core::session::SessionRecordEfficiency::NotEstimated)
+    );
     for reason in [
         (EventSchedulerReason::Due, false),
         (EventSchedulerReason::New, false),

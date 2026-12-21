@@ -1,10 +1,10 @@
 import numpy as np
 import pytest
 
-from shuhari_research.backtest import CONDITIONS, UNKNOWN_ID, backtest_run, instance_gaps, instances_from_logs, sessions_of, stream_times, targets_table
-from shuhari_research.history import Review
-from shuhari_research.model_fsrs import FitResult
-from shuhari_research.split import TooLittleData
+from akone_research.backtest import CONDITIONS, UNKNOWN_ID, backtest_run, instance_gaps, instances_from_logs, sessions_of, stream_times, targets_table
+from akone_research.history import Review
+from akone_research.model_fsrs import FitResult
+from akone_research.split import TooLittleData
 
 from tests.support.histories import NEXT_DAY_AT_S, SPECIAL_CARD, special_log, synthetic_logs
 from tests.support.logs import MINUTE_MS

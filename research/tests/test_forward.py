@@ -8,10 +8,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from shuhari_research.backtest import BASELINE_MOVING_INTER, CONDITIONS, TRAIN_INTER, backtest_run
-from shuhari_research.cli import DRIVER_BINARY
-from shuhari_research.elapsed import next_day_at_after
-from shuhari_research.forward import (
+from akone_research.backtest import BASELINE_MOVING_INTER, CONDITIONS, TRAIN_INTER, backtest_run
+from akone_research.cli import DRIVER_BINARY
+from akone_research.elapsed import next_day_at_after
+from akone_research.forward import (
     FORMAT_VERSION,
     FROZEN_CONDITIONS,
     FROZEN_SELECTED,
@@ -40,9 +40,9 @@ from shuhari_research.forward import (
     verdict_item_1,
     verdict_item_2,
 )
-from shuhari_research.metrics import log_loss
-from shuhari_research.model_fsrs import FallbackError, FsrsDriver, run_subprocess
-from shuhari_research.report_markdown import forward_markdown
+from akone_research.metrics import log_loss
+from akone_research.model_fsrs import FallbackError, FsrsDriver, run_subprocess
+from akone_research.report_markdown import forward_markdown
 
 from tests.support.histories import NEXT_DAY_AT_S, SPECIAL_CARD, special_log, synthetic_logs
 from tests.support.logs import DAY_MS, MINUTE_MS, learn, rev, set_due

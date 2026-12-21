@@ -148,7 +148,7 @@ fn schema_optional_not_null(schema: &mut Value) {
     }
 }
 
-const GENERATED_HEADER: &str = "// Generated from the Rust DTOs in app/src-tauri (src/generate.rs); do not edit. Regenerate with `SHUHARI_GENERATE=1 cargo test -p shuhari-app generated`.\n";
+const GENERATED_HEADER: &str = "// Generated from the Rust DTOs in app/src-tauri (src/generate.rs); do not edit. Regenerate with `SHUHARI_GENERATE=1 cargo test -p akone-app generated`.\n";
 
 /// The generated files, by name within `app/src/generated/`, for `specs`.
 pub fn generated(specs: &[CommandSpec]) -> Vec<(&'static str, String)> {
@@ -214,7 +214,7 @@ mod tests {
             let found = std::fs::read_to_string(&path).unwrap_or_default();
             assert!(
                 found == contents,
-                "{} is stale: regenerate it with `SHUHARI_GENERATE=1 cargo test -p shuhari-app generated`",
+                "{} is stale: regenerate it with `SHUHARI_GENERATE=1 cargo test -p akone-app generated`",
                 path.display()
             );
         }

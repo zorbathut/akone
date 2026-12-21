@@ -2,17 +2,17 @@
 
 mod support;
 
-use shuhari_core::store::AnkiImportReplace;
+use akone_core::store::AnkiImportReplace;
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use serde_json::json;
-use shuhari_core::test_support::{
+use akone_core::test_support::{
     AnkiFixture, FIXTURE_DECK_TURKISH, SESSION_START_MS, SessionScene, SyncDevice,
 };
-use shuhari_server::SERVER_BLOB_UNUSED_MAX_DAYS;
-use shuhari_sync::crypt::blob_id;
-use shuhari_sync::sync_round;
+use akone_server::SERVER_BLOB_UNUSED_MAX_DAYS;
+use akone_sync::crypt::blob_id;
+use akone_sync::sync_round;
+use serde_json::json;
 use support::{PASSWORD, Server, basic, tree};
 
 const DAY: Duration = Duration::from_secs(86_400);
@@ -213,7 +213,7 @@ fn a_blob_expired_is_sent_again_by_the_next_round() {
     put(&server, &basic("owner", &config.auth), b"test used today");
     server.restart();
     assert_eq!(tree(&blobs), [blob_id(b"test used today")]);
-    let config = shuhari_sync::config::SyncConfig {
+    let config = akone_sync::config::SyncConfig {
         server_url: server.base.clone(),
         ..config
     };
@@ -223,12 +223,12 @@ fn a_blob_expired_is_sent_again_by_the_next_round() {
         "every file sent again"
     );
     let mut b = SyncDevice::open(&scene.scene.root.path().join("b"), SESSION_START_MS, 8);
-    let config_b = shuhari_sync::config::SyncConfig {
+    let config_b = akone_sync::config::SyncConfig {
         server_url: server.base.clone(),
         ..server.join("owner", PASSWORD, None)
     };
     let round = sync_round(&mut config_b.remote().unwrap(), &mut b.session).unwrap();
-    let shuhari_sync::SyncEnd::Finished { media } = round.end else {
+    let akone_sync::SyncEnd::Finished { media } = round.end else {
         panic!("interrupted")
     };
     let media = media.unwrap();

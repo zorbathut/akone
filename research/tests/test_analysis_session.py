@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from shuhari_research.analysis_session import SessionSettings, calibrated, carry_over, logit, placebo_sessions, session_analysis, session_intercept_sd, state_features, window_stats
+from akone_research.analysis_session import SessionSettings, calibrated, carry_over, logit, placebo_sessions, session_analysis, session_intercept_sd, state_features, window_stats
 
 MIN = 60_000
 DAY = 86_400_000
@@ -239,7 +239,7 @@ def test_missing_predictions_are_an_error():
 
 
 def test_logistic_fit_recovers_coefficients_and_survives_nearly_collinear_features():
-    from shuhari_research.analysis_session import logistic_fit_offset
+    from akone_research.analysis_session import logistic_fit_offset
 
     rng = np.random.default_rng(21)
     n = 20_000

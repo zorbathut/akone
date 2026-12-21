@@ -1,9 +1,9 @@
-//! The Statistics screen's command: the core's figures (`shuhari_core::stats`) for one scope under this device's time zone (`StatsCalendarLocal`), as the DTOs the front end reads. Every core type is taken apart field by field here and nowhere else, so that a field the core adds or drops fails to compile in this one place.
+//! The Statistics screen's command: the core's figures (`akone_core::stats`) for one scope under this device's time zone (`StatsCalendarLocal`), as the DTOs the front end reads. Every core type is taken apart field by field here and nowhere else, so that a field the core adds or drops fails to compile in this one place.
 
 use std::collections::BTreeMap;
 
-use shuhari_core::stats as core;
-use shuhari_core::stats::{StatsCalendarLocal, StatsScope};
+use akone_core::stats as core;
+use akone_core::stats::{StatsCalendarLocal, StatsScope};
 
 use crate::app_state::AppState;
 use crate::dto::{
@@ -137,14 +137,14 @@ fn retention_window(window: core::StatsRetentionWindow) -> StatsRetentionWindow 
     let core::StatsRetentionWindow {
         span: window_span,
         anki,
-        shuhari,
+        akone,
         predicted_reviews,
         predicted_sum,
     } = window;
     StatsRetentionWindow {
         span: span(window_span),
         anki: retained(anki),
-        shuhari: retained(shuhari),
+        akone: retained(akone),
         predicted_reviews,
         predicted_sum,
     }
@@ -232,10 +232,10 @@ fn stats_dto(stats: core::Stats) -> Stats {
         },
         days: days
             .into_iter()
-            .map(|(day, core::StatsDay { anki, shuhari })| StatsDay {
+            .map(|(day, core::StatsDay { anki, akone })| StatsDay {
                 day,
                 anki: kinds(anki),
-                shuhari: kinds(shuhari),
+                akone: kinds(akone),
             })
             .collect(),
         card_counts: StatsCardCounts {

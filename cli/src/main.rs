@@ -1,4 +1,4 @@
-//! `shuhari-cli`: import an Anki collection, hand decks over, set up the model, review without a UI, report on the store, and sync it with a server.
+//! `akone-cli`: import an Anki collection, hand decks over, set up the model, review without a UI, report on the store, and sync it with a server.
 //!
 //! Every command needs `--data-dir`; there is no default location. Every time printed is UTC. A mistake the user can fix is printed as one line with a non-zero exit; anything else is a bug and panics. Commands that only report open the store read-only; those that append take the store's lock for writing.
 
@@ -6,74 +6,74 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::{Args, Parser, Subcommand, ValueEnum};
-use shuhari_core::Error;
-use shuhari_core::anki_package::PackageLimits;
-use shuhari_core::anki_snapshot::SnapshotStored;
-use shuhari_core::answer_time::{ANSWER_TIME_OBSERVATIONS_MIN, AnswerSecondsSource};
-use shuhari_core::card_browse::{CardBrowseSource, CardBrowseState, CardBrowseStatus};
-use shuhari_core::deck_cost::DeckCost;
-use shuhari_core::deck_handover::{CardLeftTo, ConflictKind};
-use shuhari_core::deck_import::{DeckImportOptions, DeckImportPlan, deck_imports_stale};
-use shuhari_core::efficiency::{
+use akone_core::Error;
+use akone_core::anki_package::PackageLimits;
+use akone_core::anki_snapshot::SnapshotStored;
+use akone_core::answer_time::{ANSWER_TIME_OBSERVATIONS_MIN, AnswerSecondsSource};
+use akone_core::card_browse::{CardBrowseSource, CardBrowseState, CardBrowseStatus};
+use akone_core::deck_cost::DeckCost;
+use akone_core::deck_handover::{CardLeftTo, ConflictKind};
+use akone_core::deck_import::{DeckImportOptions, DeckImportPlan, deck_imports_stale};
+use akone_core::efficiency::{
     EfficiencyKeyPart, EfficiencyNotReady, EfficiencyReferenceNone, EfficiencyStatus,
 };
-use shuhari_core::env::{Clock, Moment, Random, env_retired_check};
-use shuhari_core::event::{
+use akone_core::env::{Clock, Moment, Random, env_retired_check};
+use akone_core::event::{
     EventBody, EventClient, EventImport, EventLearningConfirm, EventModelFitChosen,
     EventModelFitKeptReason, EventModelFitRequest, EventModelSource, EventRevealButton,
     EventSchedulerReason, card_id_anki, card_id_anki_parse,
 };
-use shuhari_core::event_ledger::EventNotInForce;
-use shuhari_core::guessable::{GUESSABLE_ANSWER_SHARE_MIN, GUESSABLE_DECK_CARDS_MIN};
-use shuhari_core::history::{Grade, HISTORY_LAPSE_GAP_MIN_MS, HistoryRowRole};
-use shuhari_core::indicator::{
+use akone_core::event_ledger::EventNotInForce;
+use akone_core::guessable::{GUESSABLE_ANSWER_SHARE_MIN, GUESSABLE_DECK_CARDS_MIN};
+use akone_core::history::{Grade, HISTORY_LAPSE_GAP_MIN_MS, HistoryRowRole};
+use akone_core::indicator::{
     INDICATOR_DECK_RATE_DAYS, INDICATOR_REFERENCE_CARDS_MIN, INDICATOR_REFERENCE_COLLECTION_MIN,
     INDICATOR_URGENT_MINUTES_MIN, Indicator, IndicatorDeckHeld, IndicatorEfficiency,
     IndicatorLevel, IndicatorMinimum, IndicatorReason, IndicatorReasonGuessable,
     IndicatorReasonNew, IndicatorReasonSum, IndicatorReference, IndicatorReferenceKind,
     IndicatorReferenceUnknown, IndicatorUnfinished, indicator_urgent_cutoff,
 };
-use shuhari_core::model::{
+use akone_core::model::{
     MODEL_DAY_MS, MODEL_FIT_SEEDS_DEFAULT, MODEL_FIT_SEEDS_MAX, ModelCrossing, ModelSeedOutcome,
     model_fit_seeds, model_fit_threads,
 };
-use shuhari_core::model_fingerprint::{
+use akone_core::model_fingerprint::{
     MODEL_FINGERPRINT_LAPSE_THRESHOLD, MODEL_FINGERPRINT_RECALL_AFTER_MS,
     MODEL_FINGERPRINT_TWO_PASSES_GAP_MS, MODEL_WORKLOAD_DAYS, ModelChange, ModelFingerprint,
     ModelFitKind, ModelWorkload,
 };
-use shuhari_core::model_source::{
+use akone_core::model_source::{
     MODEL_FIT_MARGIN_OTHER_KIND, MODEL_FIT_MARGIN_SAME_KIND, ModelRefitDue,
 };
-use shuhari_core::scheduler::{
+use akone_core::scheduler::{
     SCHEDULER_AHEAD_RECALL_MAX, SCHEDULER_LAPSE_RETURN_SHOWINGS, SCHEDULER_LEARNING_HOLD_MS,
     SCHEDULER_NEW_CARD_FIRST_DAY_MINUTES, SchedulerAsk, SchedulerChoice, SchedulerIntakeState,
     SchedulerLapseReturns, SchedulerLearners, SchedulerOffer, SchedulerWait,
 };
-use shuhari_core::session::{
+use akone_core::session::{
     Session, SessionEfficiency, SessionFitted, SessionModelRefit, SessionModelStatus, SessionNext,
     SessionOutlook, SessionStatus, SessionWritten,
 };
-use shuhari_core::settings::{Settings, SettingsChange};
-use shuhari_core::stats::{
+use akone_core::settings::{Settings, SettingsChange};
+use akone_core::stats::{
     Stats, StatsAmount, StatsButtons, StatsCalendarLocal, StatsDurations, StatsKinds, StatsPassed,
     StatsRetentionWindow, StatsScope,
 };
-use shuhari_core::store::{AnkiImportReplace, DeckImportDone, Store, StoreBackup, StoreOpenMode};
-use shuhari_core::store_event::{EventRecord, event_export_jsonl};
-use shuhari_core::store_file::{FileKind, FileRef};
-use shuhari_core::template::MediaBase;
-use shuhari_sync::account::{AccountJoined, account_join, account_password_change};
-use shuhari_sync::config::{
+use akone_core::store::{AnkiImportReplace, DeckImportDone, Store, StoreBackup, StoreOpenMode};
+use akone_core::store_event::{EventRecord, event_export_jsonl};
+use akone_core::store_file::{FileKind, FileRef};
+use akone_core::template::MediaBase;
+use akone_sync::account::{AccountJoined, account_join, account_password_change};
+use akone_sync::config::{
     sync_config_read, sync_config_write, sync_server_url_check, sync_user_check,
 };
-use shuhari_sync::http::server_url_check;
-use shuhari_sync::protocol::protocol_password_from_file;
-use shuhari_sync::{SyncEnd, SyncError, SyncRemote, SyncRound, SyncWarning, sync_round};
+use akone_sync::http::server_url_check;
+use akone_sync::protocol::protocol_password_from_file;
+use akone_sync::{SyncEnd, SyncError, SyncRemote, SyncRound, SyncWarning, sync_round};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 
 /// The CLI shows no card frames; media URLs in what it renders only need to be well-formed.
-const CLI_MEDIA_BASE: &str = "shuharimedia://localhost/";
+const CLI_MEDIA_BASE: &str = "akonemedia://localhost/";
 
 /// How many cards on offer `next` lists.
 const NEXT_CANDIDATES_SHOWN: usize = 10;
@@ -82,7 +82,7 @@ const NEXT_CANDIDATES_SHOWN: usize = 10;
 const NEXT_RETURNING_SHOWN: usize = 10;
 
 #[derive(Parser)]
-#[command(name = "shuhari-cli", about = "Shuhari command-line tools")]
+#[command(name = "akone-cli", about = "Akone command-line tools")]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -90,7 +90,7 @@ struct Cli {
 
 #[derive(Args)]
 struct DataDir {
-    /// Absolute path of the Shuhari data directory.
+    /// Absolute path of the Akone data directory.
     #[arg(long)]
     data_dir: PathBuf,
 }
@@ -114,7 +114,7 @@ enum Command {
         #[arg(long)]
         replace_everything: bool,
     },
-    /// Merge an Anki deck package (`.apkg`, as current Anki exports a deck) into the collection in force, and print what it did. Creates the store in a new or empty directory. Decks it creates are handed over to Shuhari.
+    /// Merge an Anki deck package (`.apkg`, as current Anki exports a deck) into the collection in force, and print what it did. Creates the store in a new or empty directory. Decks it creates are handed over to Akone.
     DeckImport {
         #[command(flatten)]
         data: DataDir,
@@ -142,7 +142,7 @@ enum Command {
         #[command(flatten)]
         data: DataDir,
     },
-    /// Hand one deck (by Anki id, not its subdecks) over to Shuhari; for a deck already handed over, refresh which of its cards Anki has suspended. There is no handing back.
+    /// Hand one deck (by Anki id, not its subdecks) over to Akone; for a deck already handed over, refresh which of its cards Anki has suspended. There is no handing back.
     Handover {
         #[command(flatten)]
         data: DataDir,
@@ -559,7 +559,7 @@ fn import_summary_text(
         out_line!(out, "  media manifest: {manifest}");
     }
     if let Some(unsupported) = import.cards_unsupported {
-        out_line!(out, "  cards Shuhari cannot render: {unsupported}");
+        out_line!(out, "  cards Akone cannot render: {unsupported}");
     }
     if let (Some(kept), Some(dropped)) = (import.conflicts_kept, import.conflicts_dropped) {
         out_line!(
@@ -702,10 +702,10 @@ fn deck_import_plan_text(out: &mut String, plan: &DeckImportPlan) {
             (None, _, _) => {
                 "not in the collection and no card is added to it: not created".to_string()
             }
-            (Some(id), true, _) => format!("created as deck {id}, and handed over to Shuhari"),
-            (Some(id), false, true) => format!("deck {id}, handed over to Shuhari"),
+            (Some(id), true, _) => format!("created as deck {id}, and handed over to Akone"),
+            (Some(id), false, true) => format!("deck {id}, handed over to Akone"),
             (Some(id), false, false) => format!(
-                "deck {id}, not handed over: Shuhari does not schedule its cards until it is (`shuhari-cli handover --deck {id}`)"
+                "deck {id}, not handed over: Akone does not schedule its cards until it is (`akone-cli handover --deck {id}`)"
             ),
         };
         out_line!(
@@ -824,7 +824,7 @@ fn sync_setup_run(
     sync_user_check(user)?;
     // Said before anything is sent, so that it stands even if setting up then fails.
     if server_url_check(&server_url).is_ok_and(|url| url.unencrypted) {
-        eprintln!("shuhari-cli: {UNENCRYPTED_TEXT}");
+        eprintln!("akone-cli: {UNENCRYPTED_TEXT}");
     }
     let store = store_open(data, StoreOpenMode::CreateIfMissing)?;
     let (config, joined) = account_join(
@@ -842,7 +842,7 @@ fn sync_setup_run(
         }
     };
     stdout_write(&format!(
-        "{done}; sync set up with {}; run `shuhari-cli sync` to sync\n",
+        "{done}; sync set up with {}; run `akone-cli sync` to sync\n",
         config.server_url
     ))
 }
@@ -854,7 +854,7 @@ fn sync_password_run(data: &DataDir, new_password_file: &Path) -> Result<(), Fai
     let changed = account_password_change(&config, &password)?;
     sync_config_write(store.paths(), &changed)?;
     stdout_write(
-        "password changed; every other device stops syncing until it is set up again with the new password (`shuhari-cli sync-setup` without a setup code)\n",
+        "password changed; every other device stops syncing until it is set up again with the new password (`akone-cli sync-setup` without a setup code)\n",
     )
 }
 
@@ -867,7 +867,7 @@ fn sync_run(data: &DataDir) -> Result<(), Failure> {
     let mut remote = config.remote()?;
     // Said before anything is sent, so that it stands even if the round then fails.
     if remote.unencrypted() {
-        eprintln!("shuhari-cli: {UNENCRYPTED_TEXT}");
+        eprintln!("akone-cli: {UNENCRYPTED_TEXT}");
     }
     let round = sync_round(&mut remote, &mut session).map_err(sync_failure)?;
     stdout_write(&sync_text(&round))?;
@@ -985,7 +985,7 @@ fn sync_text(round: &SyncRound) -> String {
     if round.skipped_newer > 0 {
         out_line!(
             out,
-            "warning: {} records were written by a newer version of Shuhari and were passed over: update this device (it takes them in at its first sync after the server next starts)",
+            "warning: {} records were written by a newer version of Akone and were passed over: update this device (it takes them in at its first sync after the server next starts)",
             round.skipped_newer
         );
     }
@@ -1114,7 +1114,7 @@ fn status_detail_text(out: &mut String, status: &SessionStatus) {
         let latest = &deck.handovers[deck.handovers.len() - 1];
         out_line!(
             out,
-            "  {} {}: handed over {} (event {}){}; {}, {} scheduled by Shuhari",
+            "  {} {}: handed over {} (event {}){}; {}, {} scheduled by Akone",
             deck.deck.id,
             deck.deck.name_human(),
             time_text(first.time_ms),
@@ -1352,7 +1352,7 @@ fn change_text(change: &ModelChange) -> Vec<&'static str> {
 fn comparison_text(
     out: &mut String,
     what: &str,
-    comparison: &Result<shuhari_core::session::SessionModelComparison, String>,
+    comparison: &Result<akone_core::session::SessionModelComparison, String>,
 ) {
     match comparison {
         Err(reason) => out_line!(out, "  {what}: cannot be compared: {reason}"),
@@ -1661,7 +1661,7 @@ fn decks_run(data: &DataDir) -> Result<(), Failure> {
             "{} {}{}: {} ({} suspended in Anki, {} unsupported); {}",
             deck.deck.id,
             deck.deck.name_human(),
-            if deck.deck.kind == shuhari_core::anki_read::AnkiDeckKind::Filtered {
+            if deck.deck.kind == akone_core::anki_read::AnkiDeckKind::Filtered {
                 " (filtered; its cards count in their home decks)"
             } else {
                 ""
@@ -1671,7 +1671,7 @@ fn decks_run(data: &DataDir) -> Result<(), Failure> {
             deck.unsupported,
             match deck.handovers.first() {
                 Some(handover) => format!(
-                    "handed over {}, {} scheduled by Shuhari",
+                    "handed over {}, {} scheduled by Akone",
                     time_text(handover.time_ms),
                     deck.eligible
                 ),
@@ -2765,7 +2765,7 @@ fn efficiency_key_changes_text(changes: &[EfficiencyKeyPart]) -> String {
 /// Why there is no efficiency table, in a phrase.
 fn efficiency_not_ready_text(not_ready: &EfficiencyNotReady) -> String {
     match not_ready {
-        EfficiencyNotReady::Absent => "the index holds none (none has been built, or the index has been rebuilt since, which leaves it out); it needs building: run `shuhari-cli efficiency-build` with the same --data-dir".to_string(),
+        EfficiencyNotReady::Absent => "the index holds none (none has been built, or the index has been rebuilt since, which leaves it out); it needs building: run `akone-cli efficiency-build` with the same --data-dir".to_string(),
         EfficiencyNotReady::Stale { changes } => format!(
             "the table there was built for {} (run efficiency-build)",
             efficiency_key_changes_text(changes)
@@ -3129,7 +3129,7 @@ fn next_text(outlook: &SessionOutlook, asked: &str, indicator: &Indicator) -> St
     out_line!(out, "now: {}", time_text(outlook.now_ms));
     out_line!(out, "settings: {}", settings_text(&outlook.settings));
     out_line!(out, "model: event {}", outlook.model_fit_event_id);
-    out_line!(out, "cards Shuhari schedules: {}", outlook.eligible);
+    out_line!(out, "cards Akone schedules: {}", outlook.eligible);
     out_line!(out, "asked: {asked}");
     match &decision.choice {
         SchedulerChoice::Card(pick) => out_line!(
@@ -3364,8 +3364,8 @@ fn stats_retention_line(out: &mut String, name: &str, window: &StatsRetentionWin
         "  {name:<10} {:>18} {:>18} {:>18} {:>18}  {}",
         stats_passed_text(&window.anki.young),
         stats_passed_text(&window.anki.mature),
-        stats_passed_text(&window.shuhari.young),
-        stats_passed_text(&window.shuhari.mature),
+        stats_passed_text(&window.akone.young),
+        stats_passed_text(&window.akone.mature),
         if window.predicted_reviews == 0 {
             "-".to_string()
         } else {
@@ -3442,7 +3442,7 @@ fn stats_text(stats: &Stats, deck: bool) -> String {
         out,
         "today, {}: {}",
         stats_day_text(today),
-        stats_kinds_line(&stats_kinds_sum(&today_stats.anki, &today_stats.shuhari))
+        stats_kinds_line(&stats_kinds_sum(&today_stats.anki, &today_stats.akone))
     );
     out_line!(
         out,
@@ -3474,7 +3474,7 @@ fn stats_text(stats: &Stats, deck: bool) -> String {
     if stats.cards_unusable > 0 {
         out_line!(
             out,
-            "cards whose history cannot be used, their Shuhari study counted only in the last 24 hours: {}",
+            "cards whose history cannot be used, their Akone study counted only in the last 24 hours: {}",
             stats.cards_unusable
         );
     }
@@ -3614,7 +3614,7 @@ fn stats_text(stats: &Stats, deck: bool) -> String {
         .days
         .range(today.saturating_sub(29)..today.saturating_add(1))
     {
-        for (source, kinds) in [("Anki", &stats_day.anki), ("Shuhari", &stats_day.shuhari)] {
+        for (source, kinds) in [("Anki", &stats_day.anki), ("Akone", &stats_day.akone)] {
             let amounts = stats_amounts(kinds);
             if amounts
                 .iter()
@@ -3636,12 +3636,9 @@ fn stats_text(stats: &Stats, deck: bool) -> String {
         }
     }
     let mut anki = StatsKinds::default();
-    let mut shuhari = StatsKinds::default();
+    let mut akone = StatsKinds::default();
     for stats_day in stats.days.values() {
-        for (total, kinds) in [
-            (&mut anki, &stats_day.anki),
-            (&mut shuhari, &stats_day.shuhari),
-        ] {
+        for (total, kinds) in [(&mut anki, &stats_day.anki), (&mut akone, &stats_day.akone)] {
             *total = {
                 let sum = stats_kinds_sum(total, kinds);
                 StatsKinds {
@@ -3656,9 +3653,9 @@ fn stats_text(stats: &Stats, deck: bool) -> String {
     }
     out_line!(
         out,
-        "all history: Anki {}; Shuhari {}",
+        "all history: Anki {}; Akone {}",
         stats_kinds_line(&stats_amounts(&anki)),
-        stats_kinds_line(&stats_amounts(&shuhari))
+        stats_kinds_line(&stats_amounts(&akone))
     );
     out_line!(out, "true retention (passed/reviews):");
     out_line!(
@@ -3667,9 +3664,9 @@ fn stats_text(stats: &Stats, deck: bool) -> String {
         "",
         "Anki young",
         "Anki mature",
-        "Shuhari young",
-        "Shuhari mature",
-        "Shuhari predicted"
+        "Akone young",
+        "Akone mature",
+        "Akone predicted"
     );
     let retention = &stats.retention;
     for (name, window) in [
@@ -3816,7 +3813,7 @@ fn browse_card_run(data: &DataDir, card: &str) -> Result<(), Failure> {
                 };
                 format!("anki {role} (type {kind}): {grade}")
             }
-            CardBrowseSource::Shuhari {
+            CardBrowseSource::Akone {
                 stuck,
                 guessed,
                 corrected,
@@ -3832,9 +3829,9 @@ fn browse_card_run(data: &DataDir, card: &str) -> Result<(), Failure> {
                     marks.push("corrected");
                 }
                 if marks.is_empty() {
-                    format!("shuhari: {grade}")
+                    format!("akone: {grade}")
                 } else {
-                    format!("shuhari: {grade} ({})", marks.join(", "))
+                    format!("akone: {grade} ({})", marks.join(", "))
                 }
             }
         };
@@ -3861,7 +3858,7 @@ fn predict_run(data: &DataDir, card: &str) -> Result<(), Failure> {
     out_line!(out, "learning runs: {}", prediction.instances);
     out_line!(
         out,
-        "lapses: {} (as Anki counts them for its rows; for Shuhari's, an answer not recalled at least {} after the run's previous review, once the run is past its first day's confirmation); first exposures: {}",
+        "lapses: {} (as Anki counts them for its rows; for Akone's, an answer not recalled at least {} after the run's previous review, once the run is past its first day's confirmation); first exposures: {}",
         prediction.lapses,
         duration_text(HISTORY_LAPSE_GAP_MIN_MS.unsigned_abs()),
         prediction.first_exposures
@@ -3873,7 +3870,7 @@ fn predict_run(data: &DataDir, card: &str) -> Result<(), Failure> {
     );
     out_line!(
         out,
-        "last shown in Shuhari: {}",
+        "last shown in Akone: {}",
         prediction
             .last_shown_ms
             .map_or("never".to_string(), time_text)
@@ -4139,7 +4136,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(Failure::User(message)) => {
-            eprintln!("shuhari-cli: {message}");
+            eprintln!("akone-cli: {message}");
             ExitCode::FAILURE
         }
         Err(Failure::Bug(error)) => panic!("internal error: {error:?}"),
@@ -4149,8 +4146,8 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shuhari_core::ErrorUser;
-    use shuhari_core::settings::SETTINGS_NAMES;
+    use akone_core::ErrorUser;
+    use akone_core::settings::SETTINGS_NAMES;
 
     #[test]
     fn a_deck_s_first_day_reads_apart_with_no_cards_few_and_enough() {
@@ -4221,9 +4218,9 @@ mod tests {
 
     /// A written event of `kind` with `payload`, and the parts of what is in force it did not become.
     fn written(kind: &str, payload: String, not_in_force: usize) -> SessionWritten {
-        let part = |index: usize| shuhari_core::event_ledger::EventNotInForce {
+        let part = |index: usize| akone_core::event_ledger::EventNotInForce {
             part: format!("test-part-{index}"),
-            in_force: shuhari_core::event_ledger::EventLater {
+            in_force: akone_core::event_ledger::EventLater {
                 event_id: format!("test-in-force-{index}"),
                 device_id: "test-device".to_string(),
                 time_ms: 1_800_000_000_000,
@@ -4324,7 +4321,7 @@ mod tests {
 
     fn parse(args: &[&str]) -> Result<Cli, clap::Error> {
         Cli::try_parse_from(
-            ["shuhari-cli"]
+            ["akone-cli"]
                 .iter()
                 .chain(args)
                 .chain(&["--data-dir", "/d"]),
@@ -4582,7 +4579,7 @@ mod tests {
     /// Every word of the confirmation setting is a value of its flag, and nothing else is: the flag's values are the core's words.
     #[test]
     fn the_confirmation_flag_takes_the_core_s_words() {
-        use shuhari_core::event::EventLearningConfirm;
+        use akone_core::event::EventLearningConfirm;
         for word in EventLearningConfirm::WORDS {
             let Command::Settings { change, .. } = parse(&["settings", "--learning-confirm", word])
                 .unwrap()
@@ -4649,7 +4646,7 @@ mod tests {
             serde_json::from_str(&events.last().unwrap().payload).unwrap();
         assert_eq!(events.last().unwrap().kind, "review");
         assert_eq!(last["scripted"], true);
-        assert_eq!(last["client"]["name"], "shuhari-cli");
+        assert_eq!(last["client"]["name"], "akone-cli");
         assert_eq!(last["reveal_button"], "stuck");
         assert!(last["continued_ms"].is_i64());
     }
@@ -4848,7 +4845,7 @@ mod tests {
         assert_eq!(seconds.len(), 3);
     }
 
-    use shuhari_core::indicator::IndicatorReasonRaise;
+    use akone_core::indicator::IndicatorReasonRaise;
 
     /// The reasons both the command-line tool and Home word, with the text each must give (`app/src/test-support/indicator-reason-cases.json`).
     const INDICATOR_REASON_CASES: &str =
@@ -5017,7 +5014,7 @@ mod tests {
         let mut session =
             session_open(&data, StoreOpenMode::ReadOnly).unwrap_or_else(|_| panic!("open"));
         // The program's recipe takes seconds in a release build; a small one stands in.
-        let recipe = shuhari_core::efficiency::EfficiencyRecipe {
+        let recipe = akone_core::efficiency::EfficiencyRecipe {
             deck_cards: 30,
             deck_days: 20,
             deck_new_per_day: 10,
@@ -5169,8 +5166,8 @@ mod tests {
         }
     }
 
-    fn recipe_small() -> shuhari_core::efficiency::EfficiencyRecipe {
-        shuhari_core::efficiency::EfficiencyRecipe {
+    fn recipe_small() -> akone_core::efficiency::EfficiencyRecipe {
+        akone_core::efficiency::EfficiencyRecipe {
             deck_cards: 30,
             deck_days: 20,
             deck_new_per_day: 10,

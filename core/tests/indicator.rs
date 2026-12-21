@@ -2,15 +2,15 @@
 
 mod support;
 
-use shuhari_core::answer_time::{AnswerSeconds, AnswerSecondsSource};
-use shuhari_core::deck_cost::DeckCost;
-use shuhari_core::efficiency::{
+use akone_core::answer_time::{AnswerSeconds, AnswerSecondsSource};
+use akone_core::deck_cost::DeckCost;
+use akone_core::efficiency::{
     EfficiencyKeyPart, EfficiencyNotReady, EfficiencyReference, EfficiencyReferenceNone,
     EfficiencyUnsupported,
 };
-use shuhari_core::event::EventRevealButton;
-use shuhari_core::history::{Grade, HistoryInstance, HistoryReview};
-use shuhari_core::indicator::{
+use akone_core::event::EventRevealButton;
+use akone_core::history::{Grade, HistoryInstance, HistoryReview};
+use akone_core::indicator::{
     INDICATOR_HALF_LISTED_MAX, INDICATOR_KAPPA_EXPONENT, INDICATOR_LONG_RANGE_DUE_DAYS,
     INDICATOR_PANEL_FIRST_DAYS, INDICATOR_REFERENCE_CARDS_MIN, INDICATOR_URGENT_MINUTES_MIN,
     Indicator, IndicatorAmounts, IndicatorBand, IndicatorCrossing, IndicatorDay, IndicatorDeck,
@@ -21,17 +21,15 @@ use shuhari_core::indicator::{
     indicator_due, indicator_integrate, indicator_kappa, indicator_level, indicator_read,
     indicator_reference,
 };
-use shuhari_core::model::{
-    MODEL_DAY_MS, MODEL_DEFAULT_PARAMETERS, Model, ModelCrossing, ModelState,
-};
-use shuhari_core::scheduler::{
+use akone_core::model::{MODEL_DAY_MS, MODEL_DEFAULT_PARAMETERS, Model, ModelCrossing, ModelState};
+use akone_core::scheduler::{
     SCHEDULER_NEW_CARD_FIRST_DAY_MINUTES, SCHEDULER_NEW_CARD_FIRST_DAY_MS, SchedulerAsk,
     SchedulerCard, SchedulerChoice, SchedulerIntake, SchedulerIntakeCost, SchedulerIntakeState,
     SchedulerKind, SchedulerMemory, SchedulerOffer, SchedulerOffered, SchedulerPaced,
     SchedulerPhase, SchedulerSurvey, SchedulerWait, SchedulerWaiting,
 };
-use shuhari_core::session::{Session, SessionNext};
-use shuhari_core::study::{StudyCounted, StudyLog};
+use akone_core::session::{Session, SessionNext};
+use akone_core::study::{StudyCounted, StudyLog};
 use support::{AnkiFixture, ClockManual, SessionScene};
 
 const MINUTE_MS: i64 = 60_000;
@@ -1493,7 +1491,7 @@ fn sitting(session: &mut Session, clock: &ClockManual, answers: &mut u64) -> Sit
 #[test]
 fn a_week_away_from_a_deck_kept_up_daily_reads_work_now_then_a_good_time_then_below_it_and_a_good_time_a_day_later()
  {
-    // 500 cards learned in Anki, each answer taking 6 seconds; kept up daily in Shuhari from when they first come due, by the owner's rule.
+    // 500 cards learned in Anki, each answer taking 6 seconds; kept up daily in Akone from when they first come due, by the owner's rule.
     let mut fixture = AnkiFixture::review_deck_wide(500);
     for row in &mut fixture.revlog {
         row.time = 6_000;
@@ -1556,7 +1554,7 @@ fn a_week_away_from_a_deck_kept_up_daily_reads_work_now_then_a_good_time_then_be
 fn read_efficiency(
     survey: &SchedulerSurvey,
     efficiency: IndicatorEfficiencyInput,
-) -> Result<Indicator, shuhari_core::indicator::IndicatorError> {
+) -> Result<Indicator, akone_core::indicator::IndicatorError> {
     let model = model();
     indicator_read(&IndicatorInput {
         survey,
@@ -2349,7 +2347,7 @@ fn cards_left_unfinished_read_the_same_to_start_and_while_reviewing_whatever_the
 
 #[test]
 fn a_deck_whose_first_day_does_not_fit_says_so_and_one_dearer_than_the_target_says_that() {
-    use shuhari_core::indicator::{IndicatorDeckHeld, IndicatorNewIntake, IndicatorReasonNew};
+    use akone_core::indicator::{IndicatorDeckHeld, IndicatorNewIntake, IndicatorReasonNew};
     let model = model();
     let deck = |deck_id: i64, cost_ms: i64, new_free: usize| IndicatorDeckIntake {
         deck_id,
@@ -2458,7 +2456,7 @@ fn a_deck_whose_first_day_does_not_fit_says_so_and_one_dearer_than_the_target_sa
     );
     assert!(matches!(
         indicator.reason,
-        shuhari_core::indicator::IndicatorReason::BelowGood {
+        akone_core::indicator::IndicatorReason::BelowGood {
             new: IndicatorReasonNew::TooDear { .. },
             ..
         }

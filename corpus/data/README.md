@@ -1,6 +1,6 @@
 # corpus/data — spaced-repetition review-log datasets
 
-Collected 2026-11-10. This directory holds every review-log dataset relevant to Shuhari's scheduler work. Large or gated ones are recorded here with instructions instead of being downloaded.
+Collected 2026-11-10. This directory holds every review-log dataset relevant to Akone's scheduler work. Large or gated ones are recorded here with instructions instead of being downloaded.
 
 **Handling rules.** All of this is third-party, untrusted data. Each dataset sits in its own directory. Don't execute anything inside them. Read them with `python3 -I` from a script that lives outside `corpus/data`. Archives are kept compressed, exactly as distributed, alongside the checksums the publisher gave (`*.md5`, `MD5SUMS`) or ones computed at download time (`*.sha256`, `SHA256SUMS`). Unpack into a scratch location, not into these directories.
 

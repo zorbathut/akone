@@ -1,6 +1,6 @@
-//! The scenes the app's self-drive scripts run on (`app/src/selfdrive.ts`), written on request. For `stage4`: the review deck of the core's tests (a learned card due, two new cards, a suspended one) with one more new card, so that a card never shown is on offer where the script needs a question at once. For `indicator`: the same with 40 more learned cards, all long overdue, so that the indicator's reference rate is known and it is time to work now. For `browse`: the `stage4` scene with a picture on the learned card's back and 30 more cards in the Default deck, which is not handed over. For `stats`: a store rather than a collection, dated back from now, with a year of Anki history and four weeks of Shuhari's.
+//! The scenes the app's self-drive scripts run on (`app/src/selfdrive.ts`), written on request. For `stage4`: the review deck of the core's tests (a learned card due, two new cards, a suspended one) with one more new card, so that a card never shown is on offer where the script needs a question at once. For `indicator`: the same with 40 more learned cards, all long overdue, so that the indicator's reference rate is known and it is time to work now. For `browse`: the `stage4` scene with a picture on the learned card's back and 30 more cards in the Default deck, which is not handed over. For `stats`: a store rather than a collection, dated back from now, with a year of Anki history and four weeks of Akone's.
 
-use shuhari_core::test_support::{
+use akone_core::test_support::{
     AnkiFixture, FIXTURE_DECK_DEFAULT, PackageFixture, REVIEW_CARD_LEARNED, card_turkish,
     note_basic, turkish_export,
 };
@@ -31,7 +31,7 @@ fn the_scene_holds_one_more_new_card_than_the_review_deck() {
     assert_eq!(new(&scene), new(&AnkiFixture::review_deck()) + 1);
 }
 
-/// Writes the scene's collection to `collection.anki2` in `SHUHARI_SELFDRIVE_SCENE_OUT`: `SHUHARI_SELFDRIVE_SCENE_OUT=<dir> cargo test -p shuhari-app --test selfdrive_scene -- --ignored`. Then import it with `shuhari-cli`, hand over deck 1700000000001 and load a model (which may build the efficiency table into the index; the scripts do not depend on it).
+/// Writes the scene's collection to `collection.anki2` in `SHUHARI_SELFDRIVE_SCENE_OUT`: `SHUHARI_SELFDRIVE_SCENE_OUT=<dir> cargo test -p akone-app --test selfdrive_scene -- --ignored`. Then import it with `akone-cli`, hand over deck 1700000000001 and load a model (which may build the efficiency table into the index; the scripts do not depend on it).
 #[test]
 #[ignore = "writes the self-drive scene where it is asked to"]
 fn selfdrive_scene_write() {
@@ -43,7 +43,7 @@ fn selfdrive_scene_write() {
     selfdrive_scene().write(&out.join("collection.anki2"));
 }
 
-/// Writes the `indicator` script's scene likewise: `SHUHARI_SELFDRIVE_SCENE_OUT=<dir> cargo test -p shuhari-app --test selfdrive_scene -- --ignored selfdrive_scene_indicator_write`.
+/// Writes the `indicator` script's scene likewise: `SHUHARI_SELFDRIVE_SCENE_OUT=<dir> cargo test -p akone-app --test selfdrive_scene -- --ignored selfdrive_scene_indicator_write`.
 #[test]
 #[ignore = "writes the self-drive scene where it is asked to"]
 fn selfdrive_scene_indicator_write() {
@@ -55,7 +55,7 @@ fn selfdrive_scene_indicator_write() {
     selfdrive_scene_on(AnkiFixture::review_deck_wide(40)).write(&out.join("collection.anki2"));
 }
 
-/// Writes the `fit` and `autofit` scripts' scene likewise: the review deck's collection with the history of 60 more cards, enough for a fit that trains: `SHUHARI_SELFDRIVE_SCENE_OUT=<dir> cargo test -p shuhari-app --test selfdrive_scene -- --ignored selfdrive_scene_fit_write`. For `fit`, import it, hand over deck 1700000000001 and put the library's defaults in use (`shuhari-cli model-default`); for `autofit`, import it and hand the deck over only.
+/// Writes the `fit` and `autofit` scripts' scene likewise: the review deck's collection with the history of 60 more cards, enough for a fit that trains: `SHUHARI_SELFDRIVE_SCENE_OUT=<dir> cargo test -p akone-app --test selfdrive_scene -- --ignored selfdrive_scene_fit_write`. For `fit`, import it, hand over deck 1700000000001 and put the library's defaults in use (`akone-cli model-default`); for `autofit`, import it and hand the deck over only.
 #[test]
 #[ignore = "writes the self-drive scene where it is asked to"]
 fn selfdrive_scene_fit_write() {
@@ -102,7 +102,7 @@ fn the_deck_scene_s_package_lacks_one_card_of_the_scene_and_adds_two() {
     assert_eq!(package.difference(&scene).count(), 2);
 }
 
-/// Writes the `deck` script's scene likewise, into `collection.anki2` (the `stage4` scene) and `deck.apkg` (its Turkish deck exported, one card left out and two added): `SHUHARI_SELFDRIVE_SCENE_OUT=<dir> cargo test -p shuhari-app --test selfdrive_scene -- --ignored selfdrive_scene_deck_write`. `scripts/selfdrive-deck.sh` writes it, imports the collection with `shuhari-cli` and hands deck 1700000000001 over.
+/// Writes the `deck` script's scene likewise, into `collection.anki2` (the `stage4` scene) and `deck.apkg` (its Turkish deck exported, one card left out and two added): `SHUHARI_SELFDRIVE_SCENE_OUT=<dir> cargo test -p akone-app --test selfdrive_scene -- --ignored selfdrive_scene_deck_write`. `scripts/selfdrive-deck.sh` writes it, imports the collection with `akone-cli` and hands deck 1700000000001 over.
 #[test]
 #[ignore = "writes the self-drive scene where it is asked to"]
 fn selfdrive_scene_deck_write() {
@@ -148,7 +148,7 @@ fn scene_tone() -> Vec<u8> {
     wav
 }
 
-/// Writes the scene for trying sync with media likewise, into `collection.anki2` and its media folder `collection.media`: the `stage4` scene with a picture on every note's front and a sound on the first note's back: `SHUHARI_SELFDRIVE_SCENE_OUT=<dir> cargo test -p shuhari-app --test selfdrive_scene -- --ignored selfdrive_scene_media_write`. Import it with `shuhari-cli`, hand over deck 1700000000001 and load a model, then sync it up; a device joining shows the cards with their pictures once the media have arrived.
+/// Writes the scene for trying sync with media likewise, into `collection.anki2` and its media folder `collection.media`: the `stage4` scene with a picture on every note's front and a sound on the first note's back: `SHUHARI_SELFDRIVE_SCENE_OUT=<dir> cargo test -p akone-app --test selfdrive_scene -- --ignored selfdrive_scene_media_write`. Import it with `akone-cli`, hand over deck 1700000000001 and load a model, then sync it up; a device joining shows the cards with their pictures once the media have arrived.
 #[test]
 #[ignore = "writes the self-drive scene where it is asked to"]
 fn selfdrive_scene_media_write() {
@@ -296,7 +296,7 @@ fn png_pattern(width: u32, height: u32) -> Vec<u8> {
     png
 }
 
-/// Writes the `browse` script's scene likewise, its picture in the collection's media folder: `SHUHARI_SELFDRIVE_SCENE_OUT=<dir> cargo test -p shuhari-app --test selfdrive_scene -- --ignored selfdrive_scene_browse_write`. Then import it, hand over deck 1700000000001 and put the library's defaults in use (`scripts/selfdrive-browse.sh` does all of it).
+/// Writes the `browse` script's scene likewise, its picture in the collection's media folder: `SHUHARI_SELFDRIVE_SCENE_OUT=<dir> cargo test -p akone-app --test selfdrive_scene -- --ignored selfdrive_scene_browse_write`. Then import it, hand over deck 1700000000001 and put the library's defaults in use (`scripts/selfdrive-browse.sh` does all of it).
 #[test]
 #[ignore = "writes the self-drive scene where it is asked to"]
 fn selfdrive_scene_browse_write() {
@@ -327,10 +327,10 @@ fn scene_local_at(days_ago: i64, hour: u32) -> i64 {
         .timestamp_millis()
 }
 
-/// The `stats` script's collection: the review deck with 180 more learned cards in the Turkish deck and a subdeck of it, each with up to a year of Anki history ending 30 local days before today (Learning rows; Review rows at growing intervals up to 25 days, either side of three weeks; a lapse every fifth review, with its Relearning row the next day; a filtered review now and then), reviewed at a fixed local hour between 7 and 21 each, so that many come due in the four weeks Shuhari has had them; and 20 new cards.
+/// The `stats` script's collection: the review deck with 180 more learned cards in the Turkish deck and a subdeck of it, each with up to a year of Anki history ending 30 local days before today (Learning rows; Review rows at growing intervals up to 25 days, either side of three weeks; a lapse every fifth review, with its Relearning row the next day; a filtered review now and then), reviewed at a fixed local hour between 7 and 21 each, so that many come due in the four weeks Akone has had them; and 20 new cards.
 fn selfdrive_scene_stats() -> AnkiFixture {
-    use shuhari_core::anki_read::{AnkiDeck, AnkiDeckKind};
-    use shuhari_core::test_support::{deck_parents_add, revlog_kind};
+    use akone_core::anki_read::{AnkiDeck, AnkiDeckKind};
+    use akone_core::test_support::{deck_parents_add, revlog_kind};
     let mut fixture = selfdrive_scene();
     fixture.decks.push(AnkiDeck {
         id: STATS_SUBDECK,
@@ -409,14 +409,14 @@ fn selfdrive_scene_stats() -> AnkiFixture {
 
 /// One review of the card up, as the app would write it but by the scene's clock: a few seconds on the question, then the answer; `stuck` presses "I'm stuck" and moves on instead.
 fn selfdrive_scene_answer(
-    session: &mut shuhari_core::session::Session,
-    clock: &shuhari_core::test_support::ClockManual,
-    grade: shuhari_core::history::Grade,
+    session: &mut akone_core::session::Session,
+    clock: &akone_core::test_support::ClockManual,
+    grade: akone_core::history::Grade,
     guessed: bool,
     stuck: bool,
     think_ms: i64,
 ) {
-    use shuhari_core::event::EventRevealButton;
+    use akone_core::event::EventRevealButton;
     let shown_ms = clock.peek();
     session.review_shown(shown_ms).unwrap();
     clock.advance(think_ms);
@@ -452,15 +452,15 @@ fn selfdrive_scene_answer(
     }
 }
 
-/// Writes the `stats` script's scene: the collection (`collection.anki2`) and, in `store/`, a store into which it was imported four weeks ago, the Turkish deck and its subdeck handed over and the library's defaults put in use, followed by a sitting a day in Shuhari since, of 6 to 14 cards the scheduler picks (most of them due; some failed, guessed or stuck), the last an hour ago, so that every chart has both Anki's history and Shuhari's and more cards come due than were reviewed (a backlog): `SHUHARI_SELFDRIVE_SCENE_OUT=<dir> cargo test -p shuhari-app --test selfdrive_scene -- --ignored selfdrive_scene_stats_write` (`scripts/selfdrive-stats.sh` runs it). Dated from the moment it runs. The store is never set up to sync.
+/// Writes the `stats` script's scene: the collection (`collection.anki2`) and, in `store/`, a store into which it was imported four weeks ago, the Turkish deck and its subdeck handed over and the library's defaults put in use, followed by a sitting a day in Akone since, of 6 to 14 cards the scheduler picks (most of them due; some failed, guessed or stuck), the last an hour ago, so that every chart has both Anki's history and Akone's and more cards come due than were reviewed (a backlog): `SHUHARI_SELFDRIVE_SCENE_OUT=<dir> cargo test -p akone-app --test selfdrive_scene -- --ignored selfdrive_scene_stats_write` (`scripts/selfdrive-stats.sh` runs it). Dated from the moment it runs. The store is never set up to sync.
 #[test]
 #[ignore = "writes the self-drive scene where it is asked to"]
 fn selfdrive_scene_stats_write() {
-    use shuhari_core::history::Grade;
-    use shuhari_core::session::{Session, SessionNext};
-    use shuhari_core::store::AnkiImportReplace;
-    use shuhari_core::template::MediaBase;
-    use shuhari_core::test_support::{
+    use akone_core::history::Grade;
+    use akone_core::session::{Session, SessionNext};
+    use akone_core::store::AnkiImportReplace;
+    use akone_core::template::MediaBase;
+    use akone_core::test_support::{
         ClockManual, SESSION_MEDIA_BASE, frozen_write, store_open_clock,
     };
     let out = std::path::PathBuf::from(
@@ -475,7 +475,7 @@ fn selfdrive_scene_stats_write() {
     let collection = out.join("collection.anki2");
     selfdrive_scene_stats().write(&collection);
     let frozen = out.join("frozen.json");
-    frozen_write(&frozen, &shuhari_core::model::MODEL_DEFAULT_PARAMETERS);
+    frozen_write(&frozen, &akone_core::model::MODEL_DEFAULT_PARAMETERS);
     let start_ms = scene_local_at(29, 12);
     let clock = ClockManual::new(start_ms, 1_000);
     let mut session = Session::new(
@@ -486,7 +486,7 @@ fn selfdrive_scene_stats_write() {
         .anki_import(&collection, AnkiImportReplace::IfNoDeckImport)
         .unwrap();
     for deck in [
-        shuhari_core::test_support::FIXTURE_DECK_TURKISH,
+        akone_core::test_support::FIXTURE_DECK_TURKISH,
         STATS_SUBDECK,
     ] {
         session.deck_handover(deck).unwrap();

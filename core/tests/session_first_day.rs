@@ -2,19 +2,19 @@
 
 mod support;
 
-use shuhari_core::event::{
+use akone_core::event::{
     EventAssignmentArm, EventAssignmentExperiment, EventBody, EventLearningConfirm,
     EventRevealButton, EventReview, EventSchedulerReason, card_id_anki,
 };
-use shuhari_core::history::Grade;
-use shuhari_core::indicator::IndicatorMinimum;
-use shuhari_core::scheduler::{
+use akone_core::history::Grade;
+use akone_core::indicator::IndicatorMinimum;
+use akone_core::scheduler::{
     SCHEDULER_LEARNING_HOLD_MS, SchedulerAsk, SchedulerConfirmArm, SchedulerKind, SchedulerWait,
     scheduler_confirm_draw,
 };
-use shuhari_core::session::{Session, SessionNext, SessionPresented};
-use shuhari_core::settings::SettingsChange;
-use shuhari_core::store_event::EventRecord;
+use akone_core::session::{Session, SessionNext, SessionPresented};
+use akone_core::settings::SettingsChange;
+use akone_core::store_event::EventRecord;
 use support::{
     AnkiFixture, DAY_MS, FIXTURE_DECK_TURKISH, REVIEW_CARD_LEARNED, REVIEW_CARD_NEW_EARLY,
     REVIEW_CARD_NEW_LATE, SESSION_MEDIA_BASE, SessionScene,
@@ -361,7 +361,7 @@ fn a_learner_left_for_days_is_on_offer_first_when_its_time_has_long_come() {
     // A fresh session agrees.
     let mut fresh = Session::new(
         session.into_store(),
-        shuhari_core::template::MediaBase::new(SESSION_MEDIA_BASE).unwrap(),
+        akone_core::template::MediaBase::new(SESSION_MEDIA_BASE).unwrap(),
     );
     assert_eq!(
         fresh
@@ -424,7 +424,7 @@ fn each_card_s_confirmation_delay_is_its_own_draw_recorded_with_every_learning_p
     let card_id = card_id_anki(REVIEW_CARD_NEW_EARLY);
     let draw = scheduler_confirm_draw(&device_id, &card_id);
     let arm = SchedulerConfirmArm::of_draw(draw);
-    let expected = shuhari_core::event::EventSchedulerAssignment {
+    let expected = akone_core::event::EventSchedulerAssignment {
         experiment: Some(EventAssignmentExperiment::LearningConfirmDelay),
         arm: Some(EventAssignmentArm::from(arm)),
         probability: Some(0.5),
@@ -579,7 +579,7 @@ fn new_cards_wait_once_the_day_s_study_leaves_no_room_and_come_back_as_the_windo
     scene.clock.set(freed_ms);
     let mut fresh = Session::new(
         session.into_store(),
-        shuhari_core::template::MediaBase::new(SESSION_MEDIA_BASE).unwrap(),
+        akone_core::template::MediaBase::new(SESSION_MEDIA_BASE).unwrap(),
     );
     let intake = fresh
         .peek(SchedulerAsk::Next, IndicatorMinimum::Setting)
@@ -802,7 +802,7 @@ fn a_first_day_of_ten_new_cards_follows_its_timeline() {
             "{after_ms}"
         );
     }
-    let first = shuhari_core::event::card_id_anki_parse(&shown[0]).unwrap();
+    let first = akone_core::event::card_id_anki_parse(&shown[0]).unwrap();
     assert_eq!(
         session.predict(first).unwrap().lapses,
         1,
@@ -824,7 +824,7 @@ fn a_first_day_of_ten_new_cards_follows_its_timeline() {
 /// A card's arm is the one its first recorded assignment gave it, when the log has one: as a log merged from another device would have it, whose own draw differs.
 #[test]
 fn a_card_keeps_the_arm_of_its_first_recorded_assignment() {
-    use shuhari_core::event::{
+    use akone_core::event::{
         EventCardContent, EventReviewAbandoned, EventSchedulerAssignment, event_payload_write,
     };
     let scene = SessionScene::with_fixture(&one_new_card());
@@ -881,7 +881,7 @@ fn a_card_keeps_the_arm_of_its_first_recorded_assignment() {
         client: None,
         extra: Default::default(),
     };
-    shuhari_core::event::event_write_check(&abandoned).unwrap();
+    akone_core::event::event_write_check(&abandoned).unwrap();
     let connection = rusqlite::Connection::open(scene.scene.data.join("shuhari.db")).unwrap();
     connection
         .execute(
@@ -896,7 +896,7 @@ fn a_card_keeps_the_arm_of_its_first_recorded_assignment() {
     // This device's session keeps the arm the other device applied.
     let mut session = Session::new(
         support::store_open_clock(&scene.scene.data, &scene.clock, 7),
-        shuhari_core::template::MediaBase::new(SESSION_MEDIA_BASE).unwrap(),
+        akone_core::template::MediaBase::new(SESSION_MEDIA_BASE).unwrap(),
     );
     let (card, recalled) = review(&scene, &mut session, Grade::Good, false, 5_000);
     assert_eq!(card.scheduler.learning_confirm_ms, Some(other.delay_ms()));
@@ -920,7 +920,7 @@ fn a_card_keeps_the_arm_of_its_first_recorded_assignment() {
 fn reviews_of_cards_not_yet_due_leave_room_for_the_next_new_card_and_the_old_rule_s_records_are_worked_out_under_it()
  {
     use EventSchedulerReason::{EarlyUnestimated, Learning, New};
-    use shuhari_core::study::StudyCounted;
+    use akone_core::study::StudyCounted;
     use support::{early_sitting, early_sitting_fixture, early_sitting_prepare};
     let mut runs = Vec::new();
     for counted in [StudyCounted::ExceptEarly, StudyCounted::All] {
@@ -930,7 +930,7 @@ fn reviews_of_cards_not_yet_due_leave_room_for_the_next_new_card_and_the_old_rul
         let sitting_from = session.store().events().unwrap().len();
         session.study_counted_set(counted);
         // The sitting's room is set for the fixed charge of a first day, which this test is not about.
-        session.intake_cost_set(shuhari_core::scheduler::SchedulerIntakeCost::Fixed);
+        session.intake_cost_set(akone_core::scheduler::SchedulerIntakeCost::Fixed);
         let reasons = early_sitting(&scene, &mut session);
         let early = reasons
             .iter()
@@ -974,9 +974,9 @@ fn reviews_of_cards_not_yet_due_leave_room_for_the_next_new_card_and_the_old_rul
             assert_eq!(
                 review.scheduler.intake_study,
                 Some(match counted {
-                    StudyCounted::All => shuhari_core::event::EventSchedulerIntakeStudy::All,
+                    StudyCounted::All => akone_core::event::EventSchedulerIntakeStudy::All,
                     StudyCounted::ExceptEarly => {
-                        shuhari_core::event::EventSchedulerIntakeStudy::ExceptEarly
+                        akone_core::event::EventSchedulerIntakeStudy::ExceptEarly
                     }
                 })
             );
@@ -1034,7 +1034,7 @@ fn reviews_of_cards_not_yet_due_leave_room_for_the_next_new_card_and_the_old_rul
     let clock = support::ClockManual::new(review.scheduler.decided_ms, 0);
     let mut again = Session::new(
         support::store_open_clock(&before.path().join("data"), &clock, 9),
-        shuhari_core::template::MediaBase::new(SESSION_MEDIA_BASE).unwrap(),
+        akone_core::template::MediaBase::new(SESSION_MEDIA_BASE).unwrap(),
     );
     let intake = |again: &mut Session| {
         again

@@ -22,7 +22,7 @@ function frameLoaded(): void {
     <p class="muted">Sounds: {[...card.sides.question_sounds, ...card.sides.answer_sounds].map((sound) => sound.name).join(", ")}</p>
   {/if}
 {:else}
-  <p class="error">Shuhari can't show this card: {card.unsupported}</p>
+  <p class="error">Akone can't show this card: {card.unsupported}</p>
 {/if}
 <dl>
   <dt>State</dt>

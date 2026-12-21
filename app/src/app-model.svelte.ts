@@ -133,9 +133,9 @@ export function appModelCreate(deps: AppDeps) {
   function notice(level: Notice["level"], text: string): void {
     // Every notice also goes to the console, the app's log.
     if (level === "error") {
-      console.error(`[shuhari] ${text}`);
+      console.error(`[akone] ${text}`);
     } else {
-      console.warn(`[shuhari] ${text}`);
+      console.warn(`[akone] ${text}`);
     }
     model.notices.push({ id: noticeNext, level, text });
     noticeNext += 1;
@@ -336,7 +336,7 @@ export function appModelCreate(deps: AppDeps) {
   async function settingsSaveRun(): Promise<boolean> {
     const status = model.status;
     if (status === undefined) {
-      console.error("[shuhari] the settings were saved with no status, which the form is never shown without");
+      console.error("[akone] the settings were saved with no status, which the form is never shown without");
       return false;
     }
     const parsed = settingsParse(settingsFormTexts(model.settingsForm, status.settings), status.settings);
@@ -469,7 +469,7 @@ export function appModelCreate(deps: AppDeps) {
         model.info = await deps.run("app_info", null);
       } catch (error) {
         model.fatal = errorText(error);
-        console.error(`[shuhari] cannot start: ${model.fatal}`);
+        console.error(`[akone] cannot start: ${model.fatal}`);
         return;
       }
       warningsShow(model.info.warnings);
@@ -591,7 +591,7 @@ export function appModelCreate(deps: AppDeps) {
     /** The user typed `text` into the settings form's `key` field. */
     settingsEdit(key: SettingsKey, text: string): void {
       if (model.status === undefined) {
-        console.error("[shuhari] a setting was edited with no status, which the form is never shown without");
+        console.error("[akone] a setting was edited with no status, which the form is never shown without");
         return;
       }
       model.settingsForm = settingsFormEdit(model.settingsForm, key, text, model.status.settings);
@@ -688,7 +688,7 @@ export function appModelCreate(deps: AppDeps) {
           syncRun("sync_now").catch(errorShow);
         },
         onError: (error) => {
-          console.error(`[shuhari] ${errorText(error)}`);
+          console.error(`[akone] ${errorText(error)}`);
         },
       });
       browseController = created;
@@ -723,7 +723,7 @@ export function appModelCreate(deps: AppDeps) {
           syncRun("sync_state").catch(errorShow);
         },
         onError: (error) => {
-          console.error(`[shuhari] ${errorText(error)}`);
+          console.error(`[akone] ${errorText(error)}`);
         },
       });
       statsController = created;

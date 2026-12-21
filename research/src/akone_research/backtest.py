@@ -10,12 +10,12 @@ from typing import Protocol
 import numpy as np
 import pandas as pd
 
-from shuhari_research.baseline import constant_prediction, moving_average
-from shuhari_research.elapsed import anki_day_difference, anki_day_index, exact_days, shown_days
-from shuhari_research.history import Review, fsrs_era_start_ms, instances_from_log, review_is_cram
-from shuhari_research.model_fsrs import FitResult
-from shuhari_research.session import session_ids
-from shuhari_research.split import TooLittleData, fold_boundaries, fold_of
+from akone_research.baseline import constant_prediction, moving_average
+from akone_research.elapsed import anki_day_difference, anki_day_index, exact_days, shown_days
+from akone_research.history import Review, fsrs_era_start_ms, instances_from_log, review_is_cram
+from akone_research.model_fsrs import FitResult
+from akone_research.session import session_ids
+from akone_research.split import TooLittleData, fold_boundaries, fold_of
 
 log = logging.getLogger(__name__)
 

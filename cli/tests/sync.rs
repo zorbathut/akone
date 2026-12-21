@@ -1,20 +1,20 @@
-//! Two stores syncing through a real server on a loopback port, driven through `shuhari-cli` as a user would: the first sets the account up with its setup code, the second signs in; they end holding the same events in the same order, the files with them; a password changed on one is asked for again on the other.
+//! Two stores syncing through a real server on a loopback port, driven through `akone-cli` as a user would: the first sets the account up with its setup code, the second signs in; they end holding the same events in the same order, the files with them; a password changed on one is asked for again on the other.
 
 use std::path::Path;
 use std::process::Command;
 
-use shuhari_core::event_ledger::events_fold_order;
-use shuhari_core::store::{StoreOpenMode, StorePaths};
-use shuhari_core::store_file::{FileKind, file_read, files_held};
-use shuhari_core::test_support::{
+use akone_core::event_ledger::events_fold_order;
+use akone_core::store::{StoreOpenMode, StorePaths};
+use akone_core::store_file::{FileKind, file_read, files_held};
+use akone_core::test_support::{
     AnkiFixture, FIXTURE_DECK_TURKISH, Scene, sha256_hex, store_open_mode,
 };
-use shuhari_server::{ServerPaths, serve, user_add};
-use shuhari_sync::crypt::{blob_id, blob_key_media, blob_seal};
+use akone_server::{ServerPaths, serve, user_add};
+use akone_sync::crypt::{blob_id, blob_key_media, blob_seal};
 
-const CLI: &str = env!("CARGO_BIN_EXE_shuhari-cli");
+const CLI: &str = env!("CARGO_BIN_EXE_akone-cli");
 
-/// Runs `shuhari-cli` with `args`; its standard output, or a failure with everything it printed.
+/// Runs `akone-cli` with `args`; its standard output, or a failure with everything it printed.
 fn cli(args: &[&str]) -> Result<String, String> {
     let output = Command::new(CLI).args(args).output().unwrap();
     let stdout = String::from_utf8(output.stdout).unwrap();
@@ -39,7 +39,7 @@ fn server_start(dir: &Path) -> String {
         serve(
             paths,
             "127.0.0.1:0",
-            shuhari_server::ServerLimits::DEFAULT,
+            akone_server::ServerLimits::DEFAULT,
             move |address| sender.send(address).unwrap(),
         )
         .unwrap();

@@ -1,18 +1,18 @@
-//! Statistics of the collection or of one deck, Anki's set of graphs in Shuhari's terms (`session::Session::stats`). Nothing here writes anything.
+//! Statistics of the collection or of one deck, Anki's set of graphs in Akone's terms (`session::Session::stats`). Nothing here writes anything.
 //!
 //! **Two steps.** Every review and showing of the log and every Anki row of the import in force is classified once per import and reading of the log, with every card's state and memory (`StatsTable`, which the session keeps); then each call reduces the table to the figures for one scope, one calendar and one moment (`stats_reduce`). The core reduces to per-day maps, fine-grained histograms and fixed windows; picking ranges, coarsening bins and cumulative lines are the front end's.
 //!
-//! **Kinds of review.** A Shuhari review is classified by the history rule (`history::HistoryCard::steps`), never by why it was picked: `Learn` in its run's first day; `Relearn` after a lapse in Shuhari until it is recalled again, the recall included (the lapsing review itself is a review, and a failed one); otherwise `Early` if its card was picked as not yet due (`study::study_reason_early`; a record that states no reason is not early), else `Young` or `Mature` by the time since the review before it in its run, under or at least `STATS_MATURE_MS`, so that a reset starts the card young again. An Anki row keeps Anki's own labels, as Anki's graphs show them: its revlog type, Review rows young or mature by `lastIvl` (negative, in seconds, is young), every Filtered row (Anki's "filtered" bucket, cramming or not) `Early`; Manual and Rescheduled rows, and rows without a grade, are no reviews. Rows dropped as conflicts are left out, and so are rows that vanished from Anki, as in the model's inputs (`card_history`).
+//! **Kinds of review.** An Akone review is classified by the history rule (`history::HistoryCard::steps`), never by why it was picked: `Learn` in its run's first day; `Relearn` after a lapse in Akone until it is recalled again, the recall included (the lapsing review itself is a review, and a failed one); otherwise `Early` if its card was picked as not yet due (`study::study_reason_early`; a record that states no reason is not early), else `Young` or `Mature` by the time since the review before it in its run, under or at least `STATS_MATURE_MS`, so that a reset starts the card young again. An Anki row keeps Anki's own labels, as Anki's graphs show them: its revlog type, Review rows young or mature by `lastIvl` (negative, in seconds, is young), every Filtered row (Anki's "filtered" bucket, cramming or not) `Early`; Manual and Rescheduled rows, and rows without a grade, are no reviews. Rows dropped as conflicts are left out, and so are rows that vanished from Anki, as in the model's inputs (`card_history`).
 //!
-//! **Study time** is a Shuhari showing's (`study::StudyShowing`: question shown to its end, less focus lapses, capped) and an Anki row's `time`. A showing that is no review (an abandonment reported shown, or a review the history leaves out) counts in time only, under the kind its card's phase gave it then: that of the card's next review taken in, or of where its history now stands. Showings and reviews a script drove are left out of every figure (they still take their place in their card's history, as everywhere). Showings come from each card's inputs (`card_history::CardInputs::showings`), so the few of a card id that is not an Anki card's, from another writer, are left out. A review is placed at its end, by the core's clock, as its study is (`study::StudyShowing::review_end_ms`); an Anki row at its id.
+//! **Study time** is an Akone showing's (`study::StudyShowing`: question shown to its end, less focus lapses, capped) and an Anki row's `time`. A showing that is no review (an abandonment reported shown, or a review the history leaves out) counts in time only, under the kind its card's phase gave it then: that of the card's next review taken in, or of where its history now stands. Showings and reviews a script drove are left out of every figure (they still take their place in their card's history, as everywhere). Showings come from each card's inputs (`card_history::CardInputs::showings`), so the few of a card id that is not an Anki card's, from another writer, are left out. A review is placed at its end, by the core's clock, as its study is (`study::StudyShowing::review_end_ms`); an Anki row at its id.
 //!
-//! **Days** are local days from midnight, by the `StatsCalendar` the caller passes; nothing here reads a time zone but `StatsCalendarLocal`, which only the `local-calendar` feature builds. The windows are spans of whole days, so a change of offset never moves a boundary. Today has both the local day and the rolling 24 hours Home and the intake count (`study::study_window`, as `study::StudyLog::milliseconds` under `StudyCounted::All`: Shuhari's showings only, reviews counted whether or not their card's history could be built).
+//! **Days** are local days from midnight, by the `StatsCalendar` the caller passes; nothing here reads a time zone but `StatsCalendarLocal`, which only the `local-calendar` feature builds. The windows are spans of whole days, so a change of offset never moves a boundary. Today has both the local day and the rolling 24 hours Home and the intake count (`study::study_window`, as `study::StudyLog::milliseconds` under `StudyCounted::All`: Akone's showings only, reviews counted whether or not their card's history could be built).
 //!
-//! **Answers.** The grade in force after corrections (`history::shuhari_in_force`), a stuck press as its own button and a guess counted on the button pressed. A review passed when the model counts it recalled (`history::HistoryInForce::model_grade`: a guess or a stuck press is a failure); an Anki row when its button was above Again. True retention counts Anki rows by Anki's rule (Review rows or `lastIvl` of a day or more, no cramming) and Shuhari reviews that are `Young` or `Mature`.
+//! **Answers.** The grade in force after corrections (`history::akone_in_force`), a stuck press as its own button and a guess counted on the button pressed. A review passed when the model counts it recalled (`history::HistoryInForce::model_grade`: a guess or a stuck press is a failure); an Anki row when its button was above Again. True retention counts Anki rows by Anki's rule (Review rows or `lastIvl` of a day or more, no cramming) and Akone reviews that are `Young` or `Mature`.
 //!
 //! **The model's figures** are a snapshot under the model in use and the recall threshold in force, over the cards with a memory (eligible, with an open run). Interval: from the last review to the threshold crossing. Stability: to 90% recall (`STATS_STABILITY_RECALL`). A scheduled card is mature when it still recalls at 90% `STATS_MATURE_MS` after its last review (`stats_memory_mature`), young otherwise. Future due: each scheduled card by the local day of its crossing, already below the threshold apart by the day it fell; cards learning or returning from a lapse, on the scheduler's own timers, are counted as returning soon, undated.
 //!
-//! **Cards over time** (`Stats::maturity`): how many of the scope's cards were learning, relearning, young and mature at the end of each local day, by the card counts' rule applied to each card's history replayed under the model in use (Anki's era too: Anki's intervals are not read). After each review a card is learning in its run's first day and relearning while returning from a lapse in Shuhari (`history::HistoryStep::phase_after`), else mature or young by its state after that review (`stats_memory_mature`); it is out before its first review, from a reset on, and while its state is not finite. A card moves at the review's answer time. The cards are every card the scope holds now, each by its own history, the inactive ones (suspended, still in Anki, those Shuhari can't show) included: for the active cards the last day is the card counts' learning, relearning, young and mature, and the inactive ones are counted on top. No removal of a card is recorded, so a card no longer in the collection is in no day's count. Each refit moves the past.
+//! **Cards over time** (`Stats::maturity`): how many of the scope's cards were learning, relearning, young and mature at the end of each local day, by the card counts' rule applied to each card's history replayed under the model in use (Anki's era too: Anki's intervals are not read). After each review a card is learning in its run's first day and relearning while returning from a lapse in Akone (`history::HistoryStep::phase_after`), else mature or young by its state after that review (`stats_memory_mature`); it is out before its first review, from a reset on, and while its state is not finite. A card moves at the review's answer time. The cards are every card the scope holds now, each by its own history, the inactive ones (suspended, still in Anki, those Akone can't show) included: for the active cards the last day is the card counts' learning, relearning, young and mature, and the inactive ones are counted on top. No removal of a card is recorded, so a card no longer in the collection is in no day's count. Each refit moves the past.
 //!
 //! **Scope.** The collection: every review of the log and every Anki row, cards no longer in the collection included. A deck: the cards whose home deck in the import in force is the deck or one under it by name (`A` holds `A::B`, never `AB`), with all their history.
 
@@ -24,7 +24,7 @@ use crate::card_history::CollectionInputs;
 use crate::deck_handover::ConflictKind;
 use crate::history::{
     ANKI_KIND_FILTERED, ANKI_KIND_LEARNING, ANKI_KIND_RELEARNING, ANKI_KIND_REVIEW, Grade,
-    HistoryCard, HistoryInForce, HistoryPhase, HistoryStep, shuhari_in_force,
+    HistoryCard, HistoryInForce, HistoryPhase, HistoryStep, akone_in_force,
 };
 use crate::model::{MODEL_DAY_MS, Model, ModelCrossing, ModelError, ModelState};
 use crate::study::study_window;
@@ -130,7 +130,7 @@ impl StatsCalendar for StatsCalendarLocal {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StatsSource {
     Anki,
-    Shuhari,
+    Akone,
 }
 
 /// What kind of review it was (see the module documentation).
@@ -175,19 +175,19 @@ impl StatsKinds {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StatsDay {
     pub anki: StatsKinds,
-    pub shuhari: StatsKinds,
+    pub akone: StatsKinds,
 }
 
 impl StatsDay {
     fn of_mut(&mut self, source: StatsSource) -> &mut StatsKinds {
         match source {
             StatsSource::Anki => &mut self.anki,
-            StatsSource::Shuhari => &mut self.shuhari,
+            StatsSource::Akone => &mut self.akone,
         }
     }
 }
 
-/// The last 24 hours as Home and the intake count them: Shuhari's showings ending in `(now − 24 h, now + 24 h]`.
+/// The last 24 hours as Home and the intake count them: Akone's showings ending in `(now − 24 h, now + 24 h]`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StatsRolling {
     pub reviews: u64,
@@ -346,7 +346,7 @@ pub struct StatsButtons {
     pub stuck: StatsPresses,
 }
 
-/// The answers grouped as Anki groups them: learning (Learn and Relearn, and Anki's Filtered rows), young and mature (a Shuhari early review by its gap).
+/// The answers grouped as Anki groups them: learning (Learn and Relearn, and Anki's Filtered rows), young and mature (an Akone early review by its gap).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StatsButtonGroups {
     pub learn: StatsButtons,
@@ -380,8 +380,8 @@ pub struct StatsRetained {
 pub struct StatsRetentionWindow {
     pub span: StatsSpan,
     pub anki: StatsRetained,
-    pub shuhari: StatsRetained,
-    /// Of the Shuhari reviews counted, those whose record states the recall predicted when the card was picked, and the sum of it.
+    pub akone: StatsRetained,
+    /// Of the Akone reviews counted, those whose record states the recall predicted when the card was picked, and the sum of it.
     pub predicted_reviews: u64,
     pub predicted_sum: f64,
 }
@@ -410,7 +410,7 @@ pub struct StatsWindows {
 pub enum StatsBand {
     /// In its run's first day.
     Learning,
-    /// Returning from a lapse in Shuhari.
+    /// Returning from a lapse in Akone.
     Relearning,
     Young,
     /// `stats_memory_mature`.
@@ -452,7 +452,7 @@ pub struct Stats {
     pub started: BTreeMap<i32, u64>,
     /// The scope's cards learning, relearning, young and mature at the end of each local day on which those counts changed, the days between holding the day before's (none before the first); a change after now (a clock stepped back) counts today. Every card the scope holds now, inactive ones included, with its whole history replayed under the model in use (see the module documentation). None with no model in use.
     pub maturity: Option<BTreeMap<i32, StatsMaturity>>,
-    /// Cards of the scope whose history cannot be built (status and Browse say why), of the import in force or not: their Shuhari showings count only in the rolling 24 hours, and their Anki rows by Anki's labels as any.
+    /// Cards of the scope whose history cannot be built (status and Browse say why), of the import in force or not: their Akone showings count only in the rolling 24 hours, and their Anki rows by Anki's labels as any.
     pub cards_unusable: u64,
 }
 
@@ -513,7 +513,7 @@ struct StatsEntry {
     card_id: i64,
     time_ms: i64,
     source: StatsSource,
-    /// A Shuhari review, whether or not it could be classified; never an abandonment.
+    /// An Akone review, whether or not it could be classified; never an abandonment.
     review: bool,
     /// None for a showing whose card's history cannot say: it counts only in the rolling 24 hours.
     kind: Option<StatsKind>,
@@ -604,17 +604,17 @@ impl StatsButton {
     }
 }
 
-/// What one card's history says of its Shuhari showings.
-struct ShuhariCard {
-    /// The steps of its Shuhari reviews (`HistoryCard::steps`), each with its place, in fold order.
+/// What one card's history says of its Akone showings.
+struct AkoneCard {
+    /// The steps of its Akone reviews (`HistoryCard::steps`), each with its place, in fold order.
     steps: Vec<(i64, HistoryStep)>,
     /// Where the card stands now, as a step would have it.
     now: (HistoryPhase, Option<i64>),
 }
 
-impl ShuhariCard {
-    fn of(history: &HistoryCard) -> ShuhariCard {
-        ShuhariCard {
+impl AkoneCard {
+    fn of(history: &HistoryCard) -> AkoneCard {
+        AkoneCard {
             steps: history
                 .steps()
                 .iter()
@@ -738,7 +738,7 @@ fn stats_bands(
 }
 
 /// A review the history took in, as an answer of `kind`.
-fn shuhari_answer(
+fn akone_answer(
     kind: StatsKind,
     step: &HistoryStep,
     time_ms: i64,
@@ -825,12 +825,12 @@ impl StatsTable {
                 stats_bands(card_id, history, model, bands)?;
             }
             // The same failure makes the history unusable.
-            let in_force = shuhari_in_force(&inputs.reviews, &inputs.corrections).ok();
+            let in_force = akone_in_force(&inputs.reviews, &inputs.corrections).ok();
             if history.is_none() {
                 // Reported wherever the card's history is used (status, Browse).
                 unusable.insert(card_id);
             }
-            let card = history.as_ref().map(ShuhariCard::of);
+            let card = history.as_ref().map(AkoneCard::of);
             // The reviews the history took in, by place: the step, the review's time in the history and its grade in force.
             let taken: HashMap<i64, (&HistoryStep, i64, HistoryInForce)> =
                 match (&history, &card, in_force) {
@@ -864,7 +864,7 @@ impl StatsTable {
                         let kind = stats_kind(step.phase, step.previous_ms, time_ms, showing.early);
                         (
                             Some(kind),
-                            Some(shuhari_answer(
+                            Some(akone_answer(
                                 kind,
                                 step,
                                 time_ms,
@@ -890,7 +890,7 @@ impl StatsTable {
                 entries.push(StatsEntry {
                     card_id,
                     time_ms: showing.end_ms,
-                    source: StatsSource::Shuhari,
+                    source: StatsSource::Akone,
                     review: showing.review,
                     kind,
                     study_ms,
@@ -939,7 +939,7 @@ fn retention_window(span: StatsSpan) -> StatsRetentionWindow {
     StatsRetentionWindow {
         span,
         anki: StatsRetained::default(),
-        shuhari: StatsRetained::default(),
+        akone: StatsRetained::default(),
         predicted_reviews: 0,
         predicted_sum: 0.0,
     }
@@ -968,7 +968,7 @@ fn retained_add(window: &mut StatsRetentionWindow, entry: &StatsEntry, answer: &
     };
     let retained = match entry.source {
         StatsSource::Anki => &mut window.anki,
-        StatsSource::Shuhari => &mut window.shuhari,
+        StatsSource::Akone => &mut window.akone,
     };
     let passed = if mature {
         &mut retained.mature
@@ -1144,7 +1144,7 @@ pub(crate) fn stats_reduce(
         .iter()
         .filter(|entry| in_scope(&entry.card_id))
     {
-        if entry.source == StatsSource::Shuhari && rolling_window.holds(entry.time_ms) {
+        if entry.source == StatsSource::Akone && rolling_window.holds(entry.time_ms) {
             rolling.study_ms = rolling.study_ms.saturating_add(entry.study_ms);
             rolling.reviews += u64::from(entry.review);
         }
@@ -1368,8 +1368,8 @@ mod tests {
         }
     }
 
-    fn shuhari(place: i64, time_ms: i64, grade: Grade) -> crate::history::HistoryShuhariReview {
-        crate::history::HistoryShuhariReview {
+    fn akone(place: i64, time_ms: i64, grade: Grade) -> crate::history::HistoryAkoneReview {
+        crate::history::HistoryAkoneReview {
             review_id: format!("r{place}"),
             place,
             time_ms,
@@ -1381,7 +1381,7 @@ mod tests {
     /// The moves `stats_bands` gives a card of these rows and reviews under the library's defaults, as (time, band moved to).
     fn bands(
         rows: &[crate::history::HistoryAnkiRow],
-        reviews: &[crate::history::HistoryShuhariReview],
+        reviews: &[crate::history::HistoryAkoneReview],
     ) -> Vec<(i64, Option<StatsBand>)> {
         let model = Model::new(&crate::model::MODEL_DEFAULT_PARAMETERS).unwrap();
         let history = HistoryCard::from_reviews(rows, reviews, &[]).unwrap();
@@ -1403,7 +1403,7 @@ mod tests {
     const DAY: i64 = MODEL_DAY_MS;
     const MINUTE: i64 = 60_000;
 
-    /// A card is learning from its first review through its first day, then young (passed on Hard a day on); a pass that puts it past three weeks makes it mature at once, with no young between; a Shuhari lapse on the card learned in Anki makes it relearning until it is recalled, or until an Anki row comes; a reset takes it out, and a Learning row after it brings it back as learning.
+    /// A card is learning from its first review through its first day, then young (passed on Hard a day on); a pass that puts it past three weeks makes it mature at once, with no young between; an Akone lapse on the card learned in Anki makes it relearning until it is recalled, or until an Anki row comes; a reset takes it out, and a Learning row after it brings it back as learning.
     #[test]
     fn a_card_moves_between_bands_at_its_reviews() {
         use StatsBand::{Learning, Mature, Relearning, Young};
@@ -1426,13 +1426,13 @@ mod tests {
                 (12 * DAY, Some(Mature))
             ]
         );
-        // Failed in Shuhari a month on, failed again in the sitting and recalled at its return.
+        // Failed in Akone a month on, failed again in the sitting and recalled at its return.
         let lapsed = bands(
             &easy,
             &[
-                shuhari(1, 60 * DAY, Grade::Again),
-                shuhari(2, 60 * DAY + MINUTE, Grade::Again),
-                shuhari(3, 60 * DAY + 20 * MINUTE, Grade::Good),
+                akone(1, 60 * DAY, Grade::Again),
+                akone(2, 60 * DAY + MINUTE, Grade::Again),
+                akone(3, 60 * DAY + 20 * MINUTE, Grade::Good),
             ],
         );
         assert_eq!(&lapsed[..3], &bands(&easy, &[])[..]);
@@ -1446,8 +1446,8 @@ mod tests {
         let returned = bands(
             &anki_after,
             &[
-                shuhari(1, 60 * DAY, Grade::Again),
-                shuhari(2, 60 * DAY + MINUTE, Grade::Again),
+                akone(1, 60 * DAY, Grade::Again),
+                akone(2, 60 * DAY + MINUTE, Grade::Again),
             ],
         );
         assert_eq!(&returned[..4], &lapsed[..4]);

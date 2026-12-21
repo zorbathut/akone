@@ -4,22 +4,22 @@ mod support;
 
 use std::path::{Path, PathBuf};
 
-use shuhari_core::anki_read::{AnkiDeck, AnkiDeckKind};
-use shuhari_core::card_browse::CardBrowseState;
-use shuhari_core::event::{EventRevealButton, EventSchedulerReason, card_id_anki_parse};
-use shuhari_core::history::{Grade, HistoryAnkiRow, HistoryCard, HistoryPhase};
-use shuhari_core::model::{MODEL_DEFAULT_PARAMETERS, Model, ModelCrossing, ModelState};
-use shuhari_core::scheduler::SCHEDULER_LAPSE_RETURN_MS;
-use shuhari_core::session::{Session, SessionNext};
-use shuhari_core::settings::SettingsChange;
-use shuhari_core::stats::{
+use akone_core::anki_read::{AnkiDeck, AnkiDeckKind};
+use akone_core::card_browse::CardBrowseState;
+use akone_core::event::{EventRevealButton, EventSchedulerReason, card_id_anki_parse};
+use akone_core::history::{Grade, HistoryAnkiRow, HistoryCard, HistoryPhase};
+use akone_core::model::{MODEL_DEFAULT_PARAMETERS, Model, ModelCrossing, ModelState};
+use akone_core::scheduler::SCHEDULER_LAPSE_RETURN_MS;
+use akone_core::session::{Session, SessionNext};
+use akone_core::settings::SettingsChange;
+use akone_core::stats::{
     STATS_MATURE_MS, STATS_STABILITY_RECALL, Stats, StatsButtons, StatsCalendar,
     StatsCalendarFixed, StatsKinds, StatsMaturity, StatsPassed, StatsScope, StatsSource,
     stats_memory_mature,
 };
-use shuhari_core::store::{AnkiImportReplace, StoreOpenMode};
-use shuhari_core::study::{StudyCounted, StudyLog};
-use shuhari_core::template::MediaBase;
+use akone_core::store::{AnkiImportReplace, StoreOpenMode};
+use akone_core::study::{StudyCounted, StudyLog};
+use akone_core::template::MediaBase;
 use support::{
     AnkiFixture, DAY_MS, FIXTURE_CARD_FILTERED, FIXTURE_DECK_TURKISH, REVIEW_CARD_LEARNED,
     REVIEW_CARD_NEW_EARLY, REVIEW_LEARNED_FIRST_MS, SESSION_MEDIA_BASE, SessionScene, card_turkish,
@@ -62,7 +62,7 @@ fn kinds_where(stats: &Stats, source: StatsSource, on: impl Fn(i32) -> bool) -> 
     {
         let kinds = match source {
             StatsSource::Anki => day.anki,
-            StatsSource::Shuhari => day.shuhari,
+            StatsSource::Akone => day.akone,
         };
         for (sum, add) in [
             (&mut total.learn, kinds.learn),
@@ -215,11 +215,11 @@ fn each_review_lands_in_the_kind_its_history_or_its_anki_label_gives() {
         REVIEW_CARD_NEW_EARLY
     );
     let stats = stats_all(&mut session);
-    assert_eq!(counts(kinds(&stats, StatsSource::Shuhari)), [1, 1, 1, 2, 0]);
+    assert_eq!(counts(kinds(&stats, StatsSource::Akone)), [1, 1, 1, 2, 0]);
     // The review deck's rows: two Learning rows; Review rows of the Default card (2), the cloze card (2), the learned card and the deleted card, all of an interval of a day; and the deleted card's rows added here.
     assert_eq!(counts(kinds(&stats, StatsSource::Anki)), [2, 0, 6, 1, 2]);
-    let shuhari = kinds(&stats, StatsSource::Shuhari);
-    assert!(shuhari.learn.study_ms > 0 && shuhari.mature.study_ms > 0);
+    let akone = kinds(&stats, StatsSource::Akone);
+    assert!(akone.learn.study_ms > 0 && akone.mature.study_ms > 0);
     // An Anki row's time is its own `time`.
     assert_eq!(kinds(&stats, StatsSource::Anki).mature.study_ms, 4_321);
     // Every card's first review ever: the new card's today, every other card's in Anki.
@@ -244,7 +244,7 @@ fn a_card_picked_not_yet_due_is_early_and_an_old_record_without_a_reason_is_not(
     // The cards' reviews before the sitting were made from `prepared_from_ms` on; the sitting starts here.
     let early_gap_ms = scene.clock.peek() - prepared_from_ms;
     // The sitting's room is set for the fixed charge of a first day.
-    session.intake_cost_set(shuhari_core::scheduler::SchedulerIntakeCost::Fixed);
+    session.intake_cost_set(akone_core::scheduler::SchedulerIntakeCost::Fixed);
     let reasons = early_sitting(&scene, &mut session);
     let early = reasons
         .iter()
@@ -260,21 +260,21 @@ fn a_card_picked_not_yet_due_is_early_and_an_old_record_without_a_reason_is_not(
         .count() as u64;
     assert!(early > 0, "{reasons:?}");
     let stats = stats_all(&mut session);
-    let shuhari = kinds(&stats, StatsSource::Shuhari);
-    assert_eq!(shuhari.early.reviews, early);
+    let akone = kinds(&stats, StatsSource::Akone);
+    assert_eq!(akone.early.reviews, early);
     // Early reviews are left out of true retention and of the hours, and stay on their buttons.
-    let all = stats.retention.all.shuhari;
+    let all = stats.retention.all.akone;
     assert_eq!(
         all.young.passed + all.young.failed + all.mature.passed + all.mature.failed,
-        shuhari.young.reviews + shuhari.mature.reviews
+        akone.young.reviews + akone.mature.reviews
     );
     let window = &stats.windows.all;
     let hours: u64 = window.hours.iter().map(|hour| hour.reviews).sum();
     let anki = kinds(&stats, StatsSource::Anki);
-    let all_reviews: u64 = counts(shuhari).iter().sum::<u64>() + counts(anki).iter().sum::<u64>();
+    let all_reviews: u64 = counts(akone).iter().sum::<u64>() + counts(anki).iter().sum::<u64>();
     assert_eq!(
         hours,
-        all_reviews - shuhari.early.reviews - anki.early.reviews
+        all_reviews - akone.early.reviews - anki.early.reviews
     );
     let buttons = window.buttons;
     let pressed: u64 = [buttons.learn, buttons.young, buttons.mature]
@@ -290,8 +290,8 @@ fn a_card_picked_not_yet_due_is_early_and_an_old_record_without_a_reason_is_not(
     assert_eq!(pressed, all_reviews);
     // An early review is grouped by its gap since its card's review before the sitting.
     let span = stats.windows.month.span;
-    let shuhari = kinds_where(&stats, StatsSource::Shuhari, |day| span.holds(day));
-    assert_eq!(shuhari.early.reviews, early);
+    let akone = kinds_where(&stats, StatsSource::Akone, |day| span.holds(day));
+    assert_eq!(akone.early.reviews, early);
     let month = stats.windows.month.buttons;
     let presses = |group: StatsButtons| {
         group.again.pressed
@@ -301,25 +301,22 @@ fn a_card_picked_not_yet_due_is_early_and_an_old_record_without_a_reason_is_not(
             + group.stuck.pressed
     };
     let (early_young, early_mature) = if early_gap_ms >= 21 * DAY_MS {
-        (0, shuhari.early.reviews)
+        (0, akone.early.reviews)
     } else {
-        (shuhari.early.reviews, 0)
+        (akone.early.reviews, 0)
     };
-    assert_eq!(presses(month.young), shuhari.young.reviews + early_young);
-    assert_eq!(presses(month.mature), shuhari.mature.reviews + early_mature);
+    assert_eq!(presses(month.young), akone.young.reviews + early_young);
+    assert_eq!(presses(month.mature), akone.mature.reviews + early_mature);
     assert_eq!(
         presses(month.learn),
-        shuhari.learn.reviews + shuhari.relearn.reviews
+        akone.learn.reviews + akone.relearn.reviews
     );
 
     let root = tempfile::tempdir().unwrap();
     let mut session = fixture_session(&root, "store-v1-session");
-    let shuhari = kinds(&stats_all(&mut session), StatsSource::Shuhari);
-    assert_eq!(shuhari.early.reviews, 0);
-    assert!(
-        shuhari.young.reviews + shuhari.mature.reviews > 0,
-        "{shuhari:?}"
-    );
+    let akone = kinds(&stats_all(&mut session), StatsSource::Akone);
+    assert_eq!(akone.early.reviews, 0);
+    assert!(akone.young.reviews + akone.mature.reviews > 0, "{akone:?}");
 }
 
 /// A script's reviews count nowhere, not even in time; an abandoned showing counts in time and not as a review.
@@ -342,12 +339,12 @@ fn a_script_s_review_counts_nowhere_and_an_abandoned_showing_only_in_time() {
     scene.clock.advance(7_000);
     session.review_abandon(None, vec![], Vec::new()).unwrap();
     let stats = stats_all(&mut session);
-    let shuhari = kinds(&stats, StatsSource::Shuhari);
-    assert_eq!(counts(shuhari), [0; 5]);
+    let akone = kinds(&stats, StatsSource::Akone);
+    assert_eq!(counts(akone), [0; 5]);
     // A new card being shown is learning.
-    assert!(shuhari.learn.study_ms >= 7_000, "{shuhari:?}");
+    assert!(akone.learn.study_ms >= 7_000, "{akone:?}");
     assert_eq!(stats.today.rolling.reviews, 0);
-    assert_eq!(stats.today.rolling.study_ms, shuhari.learn.study_ms);
+    assert_eq!(stats.today.rolling.study_ms, akone.learn.study_ms);
 }
 
 /// A correction changes the button and the pass of the review it names, without adding one; a guess counts on the button pressed and as a failure; a stuck press is its own button and a failure.
@@ -361,7 +358,7 @@ fn corrections_guesses_and_stuck_presses_count_on_their_button_and_as_failures()
     let buttons = graded.windows.month.buttons.mature;
     assert_eq!((buttons.good.pressed, buttons.again.pressed), (1, 0));
     assert_eq!(
-        graded.retention.all.shuhari.mature,
+        graded.retention.all.akone.mature,
         StatsPassed {
             passed: 1,
             failed: 0
@@ -374,8 +371,8 @@ fn corrections_guesses_and_stuck_presses_count_on_their_button_and_as_failures()
     let buttons = corrected.windows.month.buttons.mature;
     assert_eq!((buttons.good.pressed, buttons.hard.pressed), (0, 1));
     assert_eq!(
-        counts(kinds(&corrected, StatsSource::Shuhari)),
-        counts(kinds(&graded, StatsSource::Shuhari))
+        counts(kinds(&corrected, StatsSource::Akone)),
+        counts(kinds(&graded, StatsSource::Akone))
     );
     session
         .review_correct(&review_id, None, Some(true))
@@ -384,7 +381,7 @@ fn corrections_guesses_and_stuck_presses_count_on_their_button_and_as_failures()
     let buttons = guessed.windows.month.buttons.mature;
     assert_eq!((buttons.hard.pressed, buttons.hard.guessed), (1, 1));
     assert_eq!(
-        guessed.retention.all.shuhari.mature,
+        guessed.retention.all.akone.mature,
         StatsPassed {
             passed: 0,
             failed: 1
@@ -401,7 +398,7 @@ fn corrections_guesses_and_stuck_presses_count_on_their_button_and_as_failures()
     stuck(&scene, &mut session, next);
     let pressed = stats_all(&mut session);
     assert_eq!(pressed.windows.month.buttons.learn.stuck.pressed, 1);
-    assert_eq!(kinds(&pressed, StatsSource::Shuhari).learn.reviews, 1);
+    assert_eq!(kinds(&pressed, StatsSource::Akone).learn.reviews, 1);
 
     // A stuck press on a card due is a failed review.
     let scene = SessionScene::with_fixture(&AnkiFixture::review_deck_wide(4));
@@ -411,7 +408,7 @@ fn corrections_guesses_and_stuck_presses_count_on_their_button_and_as_failures()
     let due = stats_all(&mut session);
     assert_eq!(due.windows.month.buttons.mature.stuck.pressed, 1);
     assert_eq!(
-        due.retention.today.shuhari.mature,
+        due.retention.today.akone.mature,
         StatsPassed {
             passed: 0,
             failed: 1
@@ -442,15 +439,15 @@ fn days_and_windows_turn_at_local_midnight() {
     answer(&scene, &mut session, next, Grade::Again, false);
     let stats = stats_all(&mut session);
     assert_eq!(stats.today.day, day);
-    let shuhari = |day: i32| {
-        let kinds = stats.days[&day].shuhari;
+    let akone = |day: i32| {
+        let kinds = stats.days[&day].akone;
         counts(kinds).iter().sum::<u64>()
     };
-    assert_eq!((shuhari(day - 1), shuhari(day)), (1, 1));
+    assert_eq!((akone(day - 1), akone(day)), (1, 1));
     let retained = |passed: StatsPassed| (passed.passed, passed.failed);
-    assert_eq!(retained(stats.retention.today.shuhari.mature), (0, 1));
-    assert_eq!(retained(stats.retention.yesterday.shuhari.mature), (1, 0));
-    assert_eq!(retained(stats.retention.week.shuhari.mature), (1, 1));
+    assert_eq!(retained(stats.retention.today.akone.mature), (0, 1));
+    assert_eq!(retained(stats.retention.yesterday.akone.mature), (1, 0));
+    assert_eq!(retained(stats.retention.week.akone.mature), (1, 1));
     assert_eq!(stats.windows.month.hours[0].reviews, 1);
     assert_eq!(stats.windows.month.hours[23].reviews, 1);
     // The Anki rows of 2024 are in all of history only.
@@ -509,7 +506,7 @@ fn a_review_is_placed_by_the_calendar_s_day_and_hour_across_a_change_of_offset()
         (hours[0].reviews, hours[1].reviews, hours[2].reviews),
         (1, 0, 1)
     );
-    assert_eq!(counts(stats.days[&day].shuhari).iter().sum::<u64>(), 2);
+    assert_eq!(counts(stats.days[&day].akone).iter().sum::<u64>(), 2);
 }
 
 /// The rolling 24 hours are the study Home counts (`StudyLog` under `StudyCounted::All`), reviews and abandonments alike, those of more than a day ago left out.
@@ -536,8 +533,8 @@ fn the_rolling_day_is_the_study_home_counts() {
     assert_eq!(stats.today.rolling.study_ms, study);
     assert_eq!(stats.today.rolling.reviews, 1);
     assert!(study > 9_000);
-    let shuhari = kinds(&stats, StatsSource::Shuhari);
-    assert!(shuhari.young.study_ms + shuhari.mature.study_ms + shuhari.learn.study_ms > study);
+    let akone = kinds(&stats, StatsSource::Akone);
+    assert!(akone.young.study_ms + akone.mature.study_ms + akone.learn.study_ms > study);
 }
 
 /// Decks `Langs`, `Langs::Turkish` and `LangsX`, one card each, each reviewed once in Anki; and the Turkish deck handed over.
@@ -588,9 +585,9 @@ fn a_deck_holds_its_subdecks_by_name_and_the_collection_holds_cards_no_longer_in
     assert_eq!(deck(&mut session, 1_790_000_000_001).card_counts.total(), 1);
     assert!(matches!(
         support::error_user(session.stats(StatsScope::Deck { deck_id: 42 }, &CALENDAR)),
-        shuhari_core::ErrorUser::DeckUnknown { deck_id: 42 }
+        akone_core::ErrorUser::DeckUnknown { deck_id: 42 }
     ));
-    // The learned card reviewed in Shuhari, then gone from the collection Anki imports next.
+    // The learned card reviewed in Akone, then gone from the collection Anki imports next.
     let next = session.review_next().unwrap();
     assert_eq!(
         answer(&scene, &mut session, next, Grade::Good, false).0,
@@ -605,13 +602,13 @@ fn a_deck_holds_its_subdecks_by_name_and_the_collection_holds_cards_no_longer_in
     let collection = stats_all(&mut session);
     let turkish = deck(&mut session, FIXTURE_DECK_TURKISH);
     assert_eq!(
-        counts(kinds(&collection, StatsSource::Shuhari))
+        counts(kinds(&collection, StatsSource::Akone))
             .iter()
             .sum::<u64>(),
         1
     );
     assert_eq!(
-        counts(kinds(&turkish, StatsSource::Shuhari))
+        counts(kinds(&turkish, StatsSource::Akone))
             .iter()
             .sum::<u64>(),
         0
@@ -796,7 +793,7 @@ fn stability_is_the_time_to_ninety_percent_recall() {
     )
     .unwrap();
     let state = model.state(card.current().unwrap().run()).unwrap();
-    let shuhari_core::model::ModelCrossing::At { elapsed_ms } = model.crossing_time(&state, 0.9)
+    let akone_core::model::ModelCrossing::At { elapsed_ms } = model.crossing_time(&state, 0.9)
     else {
         panic!("crosses")
     };
@@ -848,7 +845,7 @@ fn with_no_import_there_is_nothing_to_count() {
             },
             &CALENDAR
         )),
-        shuhari_core::ErrorUser::DeckUnknown { .. }
+        akone_core::ErrorUser::DeckUnknown { .. }
     ));
 }
 
@@ -885,10 +882,10 @@ fn statistics_load_on_the_frozen_stores() {
     for name in ["store-v2-deck1", "store-v1-session15"] {
         let mut session = fixture_session(&root, name);
         let stats = stats_all(&mut session);
-        let shuhari = counts(kinds(&stats, StatsSource::Shuhari))
+        let akone = counts(kinds(&stats, StatsSource::Akone))
             .iter()
             .sum::<u64>();
-        assert!(shuhari > 0, "{name}");
+        assert!(akone > 0, "{name}");
         assert!(stats.model.is_some(), "{name}");
         assert_eq!(stats.cards_unusable, 0, "{name}");
         // Pinned: the young and mature cards of each frozen store.
@@ -905,9 +902,7 @@ fn statistics_load_on_the_frozen_stores() {
         let decks = session.store().index().unwrap().decks().unwrap();
         assert!(decks.len() > 1, "{name}");
         let reviews = |stats: &Stats| {
-            counts(kinds(stats, StatsSource::Shuhari))
-                .iter()
-                .sum::<u64>()
+            counts(kinds(stats, StatsSource::Akone)).iter().sum::<u64>()
                 + counts(kinds(stats, StatsSource::Anki)).iter().sum::<u64>()
         };
         // The decks under no other share the collection's cards out between them; each deck holds fewer, with no more reviews.
@@ -955,14 +950,14 @@ fn a_showing_between_two_reviews_takes_the_phase_of_the_next() {
         answer(&scene, &mut session, next, Grade::Good, false).0,
         REVIEW_CARD_LEARNED
     );
-    let shuhari = kinds(&stats_all(&mut session), StatsSource::Shuhari);
-    assert_eq!(counts(shuhari), [0, 0, 0, 1, 0]);
+    let akone = kinds(&stats_all(&mut session), StatsSource::Akone);
+    assert_eq!(counts(akone), [0, 0, 0, 1, 0]);
     // The review's own showing is some 5 s: the abandonment's 7 s are the mature review's too.
-    assert!(shuhari.mature.study_ms >= 7_000 + 5_000, "{shuhari:?}");
-    assert_eq!(shuhari.young.study_ms, 0);
+    assert!(akone.mature.study_ms >= 7_000 + 5_000, "{akone:?}");
+    assert_eq!(akone.young.study_ms, 0);
 }
 
-/// A card whose history cannot be built (an Anki row with a grade Anki never writes, arrived with a later import) is counted, and its Shuhari review is in the last 24 hours, in nothing else.
+/// A card whose history cannot be built (an Anki row with a grade Anki never writes, arrived with a later import) is counted, and its Akone review is in the last 24 hours, in nothing else.
 #[test]
 fn a_card_whose_history_cannot_be_built_counts_only_in_the_last_day() {
     let scene = SessionScene::with_fixture(&one_learned_fixture());
@@ -986,7 +981,7 @@ fn a_card_whose_history_cannot_be_built_counts_only_in_the_last_day() {
         .unwrap();
     let stats = stats_all(&mut session);
     assert_eq!(stats.cards_unusable, 1);
-    assert_eq!(counts(kinds(&stats, StatsSource::Shuhari)), [0; 5]);
+    assert_eq!(counts(kinds(&stats, StatsSource::Akone)), [0; 5]);
     assert_eq!(stats.today.rolling.reviews, 1);
     assert!(stats.today.rolling.study_ms > 0);
     let turkish = session
@@ -1022,7 +1017,7 @@ fn the_table_is_kept_until_the_log_or_the_import_changes() {
     let reviewed = stats_all(&mut session);
     assert_eq!(session.stats_table_builds(), 2);
     assert_eq!(
-        counts(kinds(&reviewed, StatsSource::Shuhari))
+        counts(kinds(&reviewed, StatsSource::Akone))
             .iter()
             .sum::<u64>(),
         1
@@ -1127,7 +1122,7 @@ fn frozen_c4() -> Vec<f32> {
         .collect()
 }
 
-/// A card's band now, worked out from its Anki rows alone (a card Shuhari never reviewed): out with no open run, else learning in its first day, else mature or young by its state (Anki's rows never leave a card returning from a lapse).
+/// A card's band now, worked out from its Anki rows alone (a card Akone never reviewed): out with no open run, else learning in its first day, else mature or young by its state (Anki's rows never leave a card returning from a lapse).
 fn band_of_anki_rows(model: &Model, rows: &[HistoryAnkiRow]) -> Option<&'static str> {
     let card = HistoryCard::from_reviews(rows, &[], &[]).unwrap();
     let run = card.current()?;
@@ -1144,7 +1139,7 @@ fn band_of_anki_rows(model: &Model, rows: &[HistoryAnkiRow]) -> Option<&'static 
 #[test]
 fn the_last_day_is_the_card_counts_plus_the_inactive_cards_by_their_histories() {
     let mut fixture = AnkiFixture::review_deck_wide(6);
-    // The Default deck's card, still in Anki, and the cloze card Shuhari can't show, both learned in Anki before their other rows.
+    // The Default deck's card, still in Anki, and the cloze card Akone can't show, both learned in Anki before their other rows.
     fixture
         .revlog
         .push(revlog_kind(1_719_000_000_000, CARD_DEFAULT_DECK, 3, 0));
@@ -1212,7 +1207,7 @@ fn the_last_day_is_the_card_counts_plus_the_inactive_cards_by_their_histories() 
             *count += 1;
             states.push(row.status.state);
         }
-        // Each kind of inactive card is counted: the suspended card and the one Shuhari can't show in both scopes, the card still in Anki in the collection's.
+        // Each kind of inactive card is counted: the suspended card and the one Akone can't show in both scopes, the card still in Anki in the collection's.
         states.sort_by_key(|state| format!("{state:?}"));
         let expected_states = if deck.is_none() {
             vec![

@@ -3,7 +3,7 @@ import math
 import numpy as np
 import pytest
 
-from shuhari_research.baseline import constant_prediction, moving_average
+from akone_research.baseline import constant_prediction, moving_average
 
 
 def test_constant_prediction_is_the_training_mean():

@@ -1,16 +1,16 @@
 mod support;
 
+use akone_core::ErrorUser;
+use akone_core::anki_index::RevlogClassification;
+use akone_core::anki_index::{AnkiIndex, IndexRebuildReason};
+use akone_core::anki_snapshot::snapshot_path;
+use akone_core::efficiency::EfficiencyStored;
+use akone_core::event::{EventBody, EventImport};
+use akone_core::store::AnkiImportReplace;
+use akone_core::store::{Store, StoreOpenMode, StorePaths};
+use akone_core::store_event::event_export_jsonl;
+use akone_core::store_file::{FileKind, file_path, file_write};
 use rusqlite::Connection;
-use shuhari_core::ErrorUser;
-use shuhari_core::anki_index::RevlogClassification;
-use shuhari_core::anki_index::{AnkiIndex, IndexRebuildReason};
-use shuhari_core::anki_snapshot::snapshot_path;
-use shuhari_core::efficiency::EfficiencyStored;
-use shuhari_core::event::{EventBody, EventImport};
-use shuhari_core::store::AnkiImportReplace;
-use shuhari_core::store::{Store, StoreOpenMode, StorePaths};
-use shuhari_core::store_event::event_export_jsonl;
-use shuhari_core::store_file::{FileKind, file_path, file_write};
 use support::{
     AnkiFixture, FIXTURE_CARD_FILTERED, FIXTURE_DECK_FILTERED, FIXTURE_DECK_TURKISH, Scene,
     error_user, revlog_row, store_open, store_open_mode,
@@ -189,7 +189,7 @@ fn index_filtered_deck_card_reports_its_home_deck() {
     let decks = store.index().unwrap().decks().unwrap();
     assert_eq!(
         decks.iter().find(|deck| deck.id == card.did).unwrap().kind,
-        shuhari_core::anki_read::AnkiDeckKind::Filtered
+        akone_core::anki_read::AnkiDeckKind::Filtered
     );
     let others: Vec<_> = cards
         .iter()
@@ -200,16 +200,16 @@ fn index_filtered_deck_card_reports_its_home_deck() {
 
 #[derive(Debug, PartialEq)]
 struct IndexAnswers {
-    imports: Vec<shuhari_core::anki_index::IndexImport>,
-    cards: Vec<shuhari_core::anki_read::AnkiCard>,
-    notes: Vec<shuhari_core::anki_read::AnkiNote>,
-    decks: Vec<shuhari_core::anki_read::AnkiDeck>,
-    notetypes: Vec<shuhari_core::anki_read::AnkiNotetype>,
-    revlog_current: Vec<shuhari_core::anki_read::AnkiRevlog>,
-    revlog_vanished: Vec<shuhari_core::anki_index::RevlogVanished>,
-    revlog_history: Vec<shuhari_core::anki_index::RevlogHistory>,
-    counts: shuhari_core::anki_index::IndexCounts,
-    answer_shares: std::collections::BTreeMap<i64, shuhari_core::guessable::GuessableShare>,
+    imports: Vec<akone_core::anki_index::IndexImport>,
+    cards: Vec<akone_core::anki_read::AnkiCard>,
+    notes: Vec<akone_core::anki_read::AnkiNote>,
+    decks: Vec<akone_core::anki_read::AnkiDeck>,
+    notetypes: Vec<akone_core::anki_read::AnkiNotetype>,
+    revlog_current: Vec<akone_core::anki_read::AnkiRevlog>,
+    revlog_vanished: Vec<akone_core::anki_index::RevlogVanished>,
+    revlog_history: Vec<akone_core::anki_index::RevlogHistory>,
+    counts: akone_core::anki_index::IndexCounts,
+    answer_shares: std::collections::BTreeMap<i64, akone_core::guessable::GuessableShare>,
 }
 
 fn answers(index: &AnkiIndex) -> IndexAnswers {
@@ -602,7 +602,7 @@ fn index_whose_imports_are_not_a_start_of_the_log_s_is_rebuilt_keeping_its_effic
 /// Rendering every card of a collection, with each note type's CSS processed once, finds what rendering each card alone finds: the same cards unsupported for the same reasons, the same media.
 #[test]
 fn every_card_rendered_together_is_as_each_rendered_alone() {
-    use shuhari_core::anki_render::{anki_card_render, anki_cards_render};
+    use akone_core::anki_render::{anki_card_render, anki_cards_render};
     let mut fixture = AnkiFixture::media();
     // A second note type whose CSS is refused, and cards of both.
     let mut refused = fixture.notetypes[0].clone();
@@ -620,12 +620,12 @@ fn every_card_rendered_together_is_as_each_rendered_alone() {
     card.nid = 1_705_000_000_009;
     fixture.cards.push(card);
     let scene = Scene::with_fixture(&fixture);
-    let content = shuhari_core::anki_read::AnkiCollection::open(&scene.collection)
+    let content = akone_core::anki_read::AnkiCollection::open(&scene.collection)
         .unwrap()
         .content()
         .unwrap();
     let together = anki_cards_render(&content);
-    let base = shuhari_core::template::MediaBase::new("shuhari-listing:/").unwrap();
+    let base = akone_core::template::MediaBase::new("akone-listing:/").unwrap();
     let mut unsupported = Vec::new();
     let mut media = std::collections::BTreeSet::new();
     for card in &content.cards {

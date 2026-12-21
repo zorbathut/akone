@@ -12,7 +12,7 @@
   --error-fg: #8a1c1c;
   --warning-bg: #fff4d6;
   --warning-fg: #6b4e00;
-  /* Chart series, in this fixed order (checked for colour-blind separation of neighbours on this background); the greys are for cards Shuhari does not schedule, `--series-guessed` for answers marked as a guess, `--series-plain` for a chart of one series, the steps for the calendar's shades, least first. */
+  /* Chart series, in this fixed order (checked for colour-blind separation of neighbours on this background); the greys are for cards Akone does not schedule, `--series-guessed` for answers marked as a guess, `--series-plain` for a chart of one series, the steps for the calendar's shades, least first. */
   --series-1: #257de0;
   --series-2: #f47230;
   --series-3: #00b894;

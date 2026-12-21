@@ -1,12 +1,12 @@
 //! A device's sync settings: kept beside the store, readable by their owner only, checked when written and when read.
 
-use shuhari_core::store::StorePaths;
-use shuhari_core::test_support::store_open;
-use shuhari_sync::SyncError;
-use shuhari_sync::config::{
+use akone_core::store::StorePaths;
+use akone_core::test_support::store_open;
+use akone_sync::SyncError;
+use akone_sync::config::{
     SyncConfig, sync_config_path, sync_config_read, sync_config_remove, sync_config_write,
 };
-use shuhari_sync::crypt::{MasterKey, PasswordKeys};
+use akone_sync::crypt::{MasterKey, PasswordKeys};
 
 /// Keys as a sign-in gives them, made without stretching a password.
 fn keys() -> (PasswordKeys, MasterKey) {

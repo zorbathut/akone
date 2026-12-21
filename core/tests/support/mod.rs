@@ -4,20 +4,20 @@
 
 #![allow(dead_code)]
 
-use shuhari_core::store::AnkiImportReplace;
+use akone_core::store::AnkiImportReplace;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use prost::Message;
-use rusqlite::Connection;
-use sha2::{Digest, Sha256};
-use shuhari_core::anki_read::{
+use akone_core::anki_read::{
     AnkiCard, AnkiDeck, AnkiDeckKind, AnkiField, AnkiNote, AnkiNotetype, AnkiNotetypeKind,
     AnkiRevlog, AnkiTemplate,
 };
-use shuhari_core::env::{Clock, Moment, Random};
-use shuhari_core::event::EventClient;
-use shuhari_core::store::{Store, StoreOpenMode};
+use akone_core::env::{Clock, Moment, Random};
+use akone_core::event::EventClient;
+use akone_core::store::{Store, StoreOpenMode};
+use prost::Message;
+use rusqlite::Connection;
+use sha2::{Digest, Sha256};
 
 pub const FAKE_CLOCK_START_MS: i64 = 1_800_000_000_000;
 pub const FAKE_CLOCK_STEP_MS: i64 = 1_000;
@@ -120,7 +120,7 @@ impl Random for RandomFake {
 /// The client test stores write as.
 pub fn client_test() -> EventClient {
     EventClient {
-        name: "shuhari-test".to_string(),
+        name: "akone-test".to_string(),
         version: "0.0.0-test".to_string(),
         build: None,
         extra: Default::default(),
@@ -166,7 +166,7 @@ pub fn store_open_clock(dir: &Path, clock: &ClockManual, seed: u64) -> Store {
 pub fn frozen_write(path: &Path, parameters: &[f32]) {
     let frozen = serde_json::json!({
         "format_version": 1,
-        "fsrs_revision": shuhari_core::model::MODEL_FSRS_REVISION,
+        "fsrs_revision": akone_core::model::MODEL_FSRS_REVISION,
         "seed": 1,
         "cutoff_ms": 1_720_000_000_000_i64,
         "conditions": {
@@ -220,7 +220,7 @@ pub fn store_open(dir: &Path) -> Store {
     store_open_at(dir, FAKE_CLOCK_START_MS, 1)
 }
 
-pub fn store_open_mode(dir: &Path, mode: StoreOpenMode) -> Result<Store, shuhari_core::Error> {
+pub fn store_open_mode(dir: &Path, mode: StoreOpenMode) -> Result<Store, akone_core::Error> {
     Store::open(
         dir,
         mode,
@@ -234,8 +234,8 @@ pub fn store_open_mode(dir: &Path, mode: StoreOpenMode) -> Result<Store, shuhari
 pub fn settings_scheduler(
     recall_threshold: Option<f32>,
     reshow_gap_ms: Option<i64>,
-) -> shuhari_core::settings::SettingsChange {
-    shuhari_core::settings::SettingsChange {
+) -> akone_core::settings::SettingsChange {
+    akone_core::settings::SettingsChange {
         recall_threshold,
         reshow_gap_ms,
         ..Default::default()
@@ -243,9 +243,9 @@ pub fn settings_scheduler(
 }
 
 /// A user error's variant, or a panic naming what came back instead.
-pub fn error_user<T>(result: Result<T, shuhari_core::Error>) -> shuhari_core::ErrorUser {
+pub fn error_user<T>(result: Result<T, akone_core::Error>) -> akone_core::ErrorUser {
     match result {
-        Err(shuhari_core::Error::User(error)) => error,
+        Err(akone_core::Error::User(error)) => error,
         Err(other) => panic!("expected a user error, got {other:?}"),
         Ok(_) => panic!("expected a user error, got success"),
     }
@@ -582,7 +582,7 @@ impl AnkiFixture {
             .expect("journal mode set");
         assert_eq!(mode, "wal");
         connection
-            .execute_batch(shuhari_core::anki_read::ANKI_SCHEMA_18)
+            .execute_batch(akone_core::anki_read::ANKI_SCHEMA_18)
             .expect("schema created");
         connection
             .execute(
@@ -848,7 +848,7 @@ impl Scene {
         std::fs::create_dir(&profile).expect("profile dir");
         let collection = profile.join("collection.anki2");
         fixture.write(&collection);
-        let data = root.path().join("shuhari data");
+        let data = root.path().join("akone data");
         Scene {
             root,
             collection,
@@ -1052,7 +1052,7 @@ pub struct SessionScene {
 
 pub const SESSION_START_MS: i64 = 1_800_000_000_000;
 
-pub const SESSION_MEDIA_BASE: &str = "shuharimedia://localhost/";
+pub const SESSION_MEDIA_BASE: &str = "akonemedia://localhost/";
 
 impl SessionScene {
     pub fn new() -> SessionScene {
@@ -1062,7 +1062,7 @@ impl SessionScene {
     pub fn with_fixture(fixture: &AnkiFixture) -> SessionScene {
         let scene = Scene::with_fixture(fixture);
         let frozen = scene.root.path().join("frozen.json");
-        frozen_write(&frozen, &shuhari_core::model::MODEL_DEFAULT_PARAMETERS);
+        frozen_write(&frozen, &akone_core::model::MODEL_DEFAULT_PARAMETERS);
         SessionScene {
             scene,
             clock: ClockManual::new(SESSION_START_MS, 1_000),
@@ -1071,15 +1071,15 @@ impl SessionScene {
     }
 
     /// A session on the scene's store (created if needed), nothing else done.
-    pub fn session_bare(&self) -> shuhari_core::session::Session {
-        shuhari_core::session::Session::new(
+    pub fn session_bare(&self) -> akone_core::session::Session {
+        akone_core::session::Session::new(
             store_open_clock(&self.scene.data, &self.clock, 7),
-            shuhari_core::template::MediaBase::new(SESSION_MEDIA_BASE).unwrap(),
+            akone_core::template::MediaBase::new(SESSION_MEDIA_BASE).unwrap(),
         )
     }
 
     /// A session after importing the collection, handing over the Turkish deck and loading the frozen file.
-    pub fn session(&self) -> shuhari_core::session::Session {
+    pub fn session(&self) -> akone_core::session::Session {
         let mut session = self.session_bare();
         session
             .anki_import(&self.scene.collection, AnkiImportReplace::IfNoDeckImport)
@@ -1133,7 +1133,7 @@ pub fn store_copy_before(data: &std::path::Path, seq: i64, to: &std::path::Path)
         }
     }
     copy(data, to);
-    let paths = shuhari_core::store::StorePaths::new(to);
+    let paths = akone_core::store::StorePaths::new(to);
     // A fixture's copy not opened yet keeps the log's name from before the rename from Ezber.
     let log = if paths.log.exists() {
         paths.log
@@ -1175,19 +1175,19 @@ pub fn replay_figure_agrees(recorded: Option<f64>, again: Option<f64>) -> bool {
 }
 
 /// Efficiency tables `records_rebuilt_check` built, by their key's digest: a table is a pure function of its key on one platform's floating-point maths, so one built for an earlier record serves every later one of the same key.
-pub type RecordTables = BTreeMap<String, shuhari_core::efficiency::EfficiencyTable>;
+pub type RecordTables = BTreeMap<String, akone_core::efficiency::EfficiencyTable>;
 
 /// What `records_rebuilt_check` checked of one review's record.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RecordRebuilt {
-    pub reason: shuhari_core::event::EventSchedulerReason,
+    pub reason: akone_core::event::EventSchedulerReason,
     pub user_override: bool,
-    pub efficiency: shuhari_core::session::SessionRecordEfficiency,
+    pub efficiency: akone_core::session::SessionRecordEfficiency,
     /// The rules it was worked out under: of the study counted against the day's target, and of the guessable kind.
-    pub counted: shuhari_core::study::StudyCounted,
-    pub guessable: shuhari_core::guessable::GuessableRule,
+    pub counted: akone_core::study::StudyCounted,
+    pub guessable: akone_core::guessable::GuessableRule,
     /// The minimum its indicator was read against.
-    pub minimum: shuhari_core::indicator::IndicatorMinimum,
+    pub minimum: akone_core::indicator::IndicatorMinimum,
 }
 
 /// Works every review's decision in `events` (the log of the store at `data`) that this store made (not one received from another) out again from the log before it, as it had arrived here, under the rules its record states for the study counted against the day's target and for the guessable kind, its indicator read against the minimum the record states, and checks that the record says what that gives: the pick, its place and recall, the counts, the first cards of each reason with their efficiencies, the confirmation delay and assignment, the indicator, and the efficiency estimate. The table, which lives in the index, is built again (with `recipe`, the one the session looked for) when the record names one, or taken from `tables` when one of its key was built before (and kept there when built here); a record that names none is worked out with no table. A record naming a table of another key than the one built here cannot have its efficiencies checked, and the check fails, since here the same code wrote it.
@@ -1195,11 +1195,11 @@ pub struct RecordRebuilt {
 /// The log before a review is everything before it less what was appended while its card was up (`session` allows imports, handovers, settings and models then, and corrections), which the decision did not see. The log does not say when a card was put up, so each cut through the run of such events just before the review is tried, the latest first; the record must be worked out exactly at one of them, its figures derived from the model as `replay_figure_agrees` takes them.
 pub fn records_rebuilt_check(
     data: &Path,
-    events: &[shuhari_core::store_event::EventRecord],
-    recipe: Option<shuhari_core::efficiency::EfficiencyRecipe>,
+    events: &[akone_core::store_event::EventRecord],
+    recipe: Option<akone_core::efficiency::EfficiencyRecipe>,
     tables: &mut RecordTables,
 ) -> Vec<RecordRebuilt> {
-    use shuhari_core::event::{
+    use akone_core::event::{
         EventBody, EventDeckHandover, EventImport, EventModelFit, EventModelFitKept, EventPayload,
         EventReviewCorrection, EventSettings,
     };
@@ -1248,14 +1248,14 @@ fn record_rebuilt(
     data: &Path,
     cut: i64,
     seq: i64,
-    review: &shuhari_core::event::EventReview,
-    recipe: Option<&shuhari_core::efficiency::EfficiencyRecipe>,
+    review: &akone_core::event::EventReview,
+    recipe: Option<&akone_core::efficiency::EfficiencyRecipe>,
     tables: &mut RecordTables,
 ) -> Result<RecordRebuilt, String> {
-    use shuhari_core::efficiency::EfficiencyStatus;
-    use shuhari_core::event::{EVENT_PACED_REASONS, EventSchedulerReason};
-    use shuhari_core::scheduler::{SchedulerAsk, SchedulerChoice};
-    use shuhari_core::session::{Session, SessionRecordEfficiency, session_record_efficiency};
+    use akone_core::efficiency::EfficiencyStatus;
+    use akone_core::event::{EVENT_PACED_REASONS, EventSchedulerReason};
+    use akone_core::scheduler::{SchedulerAsk, SchedulerChoice};
+    use akone_core::session::{Session, SessionRecordEfficiency, session_record_efficiency};
     macro_rules! same {
         ($left:expr, $right:expr, $what:expr) => {{
             let (left, right) = (&$left, &$right);
@@ -1282,21 +1282,21 @@ fn record_rebuilt(
     let clock = ClockManual::new(record.decided_ms, 1_000);
     let mut again = Session::new(
         store_open_clock(&again_data, &clock, 9),
-        shuhari_core::template::MediaBase::new(SESSION_MEDIA_BASE).unwrap(),
+        akone_core::template::MediaBase::new(SESSION_MEDIA_BASE).unwrap(),
     );
     if let Some(recipe) = recipe {
         again.efficiency_recipe_set(recipe.clone());
     }
     // Under the rule the decision counted study against the day's target by, as its record states.
-    let counted = shuhari_core::session::session_record_study_counted(record)
+    let counted = akone_core::session::session_record_study_counted(record)
         .map_err(|why| format!("seq {seq}: {why}"))?;
     again.study_counted_set(counted);
     // And under the rule by which it took cards to be of the guessable kind; their answers are those of the import in force then, as the log before the cut holds no later one.
-    let guessable = shuhari_core::session::session_record_guessable_rule(record)
+    let guessable = akone_core::session::session_record_guessable_rule(record)
         .map_err(|why| format!("seq {seq}: {why}"))?;
     again.guessable_rule_set(guessable);
     // And under the rule by which its intake charged new cards' first days.
-    let intake_cost = shuhari_core::session::session_record_intake_cost(record)
+    let intake_cost = akone_core::session::session_record_intake_cost(record)
         .map_err(|why| format!("seq {seq}: {why}"))?;
     again.intake_cost_set(intake_cost);
     // An earlier cut can leave the log without what the decision needed (a model, an import): a mismatch at that cut, not a failure of the check.
@@ -1327,7 +1327,7 @@ fn record_rebuilt(
                 };
                 assert_eq!(
                     again.efficiency_store(&table).unwrap(),
-                    shuhari_core::session::SessionEfficiencyStored::Kept,
+                    akone_core::session::SessionEfficiencyStored::Kept,
                     "seq {seq}"
                 );
             }
@@ -1345,7 +1345,7 @@ fn record_rebuilt(
         _ => SchedulerAsk::Next,
     };
     let outlook = again
-        .peek(ask, shuhari_core::indicator::IndicatorMinimum::Setting)
+        .peek(ask, akone_core::indicator::IndicatorMinimum::Setting)
         .map_err(|error| format!("seq {seq}: {error}"))?;
     // A record written before the charges were recorded states none, and was decided by the fixed one.
     if let Some(intake_cost) = &record.intake_cost {
@@ -1356,15 +1356,15 @@ fn record_rebuilt(
     same!(record.decided_ms, survey.now_ms, "the moment");
     // The record's confirmation delay and assignment are the picked card's, as the rebuilt store works them out: under the setting in force at the decision, the delay it fixes, or, randomised, the arm of the card's first assignment in the log, from a review or an abandonment, or else its own draw on this device.
     let (arm, draw) = {
-        use shuhari_core::event::{EventAssignmentExperiment, EventBody, EventLearningConfirm};
-        use shuhari_core::scheduler::{SchedulerConfirmArm, scheduler_confirm_draw};
+        use akone_core::event::{EventAssignmentExperiment, EventBody, EventLearningConfirm};
+        use akone_core::scheduler::{SchedulerConfirmArm, scheduler_confirm_draw};
         let ledger = again.store().ledger().unwrap();
-        match shuhari_core::settings::Settings::current(&ledger).learning_confirm {
+        match akone_core::settings::Settings::current(&ledger).learning_confirm {
             EventLearningConfirm::Fixed1m => (SchedulerConfirmArm::Minute1, None),
             EventLearningConfirm::Fixed10m => (SchedulerConfirmArm::Minutes10, None),
             EventLearningConfirm::Randomised => {
                 let events = again.store().events().unwrap();
-                let first = shuhari_core::event_ledger::events_fold_order(&events)
+                let first = akone_core::event_ledger::events_fold_order(&events)
                     .into_iter()
                     .find_map(|event| {
                         let scheduler = match event.body() {
@@ -1434,7 +1434,7 @@ fn record_rebuilt(
         ));
     }
     // What the indicator said, for the scheduler's own choice at that moment whatever was asked, read against the minimum the record states.
-    let minimum = shuhari_core::session::session_record_indicator_minimum(record)
+    let minimum = akone_core::session::session_record_indicator_minimum(record)
         .map_err(|why| format!("seq {seq}: {why}"))?;
     clock.set(record.decided_ms);
     let indicator = again
@@ -1443,7 +1443,7 @@ fn record_rebuilt(
         .indicator
         .ok_or_else(|| format!("seq {seq}: no indicator"))?;
     let mut rebuilt =
-        shuhari_core::session::indicator_record_again(record, &indicator, pick).unwrap();
+        akone_core::session::indicator_record_again(record, &indicator, pick).unwrap();
     // The figures derived from the model as `replay_figure_agrees` takes them: one that agrees is taken as recorded, and the record compared whole.
     if let Some(recorded) = &record.indicator {
         for (recorded, again) in [
@@ -1549,19 +1549,19 @@ pub fn early_sitting_fixture() -> AnkiFixture {
 /// A review of the card `next` put up, thought about for `think_ms`, graded `grade`; its reason.
 fn early_sitting_review(
     scene: &SessionScene,
-    session: &mut shuhari_core::session::Session,
-    next: shuhari_core::session::SessionNext,
+    session: &mut akone_core::session::Session,
+    next: akone_core::session::SessionNext,
     think_ms: i64,
-    grade: shuhari_core::history::Grade,
-) -> shuhari_core::event::EventSchedulerReason {
-    let shuhari_core::session::SessionNext::Presented(card) = next else {
+    grade: akone_core::history::Grade,
+) -> akone_core::event::EventSchedulerReason {
+    let akone_core::session::SessionNext::Presented(card) = next else {
         panic!("a card is up")
     };
     session.review_shown(1_800_000_100_000).unwrap();
     scene.clock.advance(think_ms);
     session
         .review_reveal(
-            shuhari_core::event::EventRevealButton::Show,
+            akone_core::event::EventRevealButton::Show,
             1_800_000_101_000,
             vec![],
         )
@@ -1580,11 +1580,11 @@ fn early_sitting_review(
 }
 
 /// Before the early sitting, with no new cards by themselves: every learned card reviewed and passed; then, a day or more later, when every one of them is on offer not yet due and none is due, the target set to `EARLY_SITTING_TARGET_MINUTES`.
-pub fn early_sitting_prepare(scene: &SessionScene, session: &mut shuhari_core::session::Session) {
-    use shuhari_core::scheduler::{SchedulerAsk, SchedulerReason};
-    use shuhari_core::session::SessionNext;
+pub fn early_sitting_prepare(scene: &SessionScene, session: &mut akone_core::session::Session) {
+    use akone_core::scheduler::{SchedulerAsk, SchedulerReason};
+    use akone_core::session::SessionNext;
     session
-        .settings_set(&shuhari_core::settings::SettingsChange {
+        .settings_set(&akone_core::settings::SettingsChange {
             daily_target_minutes: Some(0.0),
             ..Default::default()
         })
@@ -1601,16 +1601,16 @@ pub fn early_sitting_prepare(scene: &SessionScene, session: &mut shuhari_core::s
             session,
             next,
             5_000,
-            shuhari_core::history::Grade::Good,
+            akone_core::history::Grade::Good,
         );
-        assert_eq!(reason, shuhari_core::event::EventSchedulerReason::Due);
+        assert_eq!(reason, akone_core::event::EventSchedulerReason::Due);
         learned += 1;
     }
     assert_eq!(learned, 9);
     let survey = session
         .peek(
             SchedulerAsk::Next,
-            shuhari_core::indicator::IndicatorMinimum::Setting,
+            akone_core::indicator::IndicatorMinimum::Setting,
         )
         .unwrap()
         .decision
@@ -1618,7 +1618,7 @@ pub fn early_sitting_prepare(scene: &SessionScene, session: &mut shuhari_core::s
     let early_at_ms = survey
         .waiting
         .iter()
-        .filter(|waiting| waiting.kind != shuhari_core::scheduler::SchedulerKind::New)
+        .filter(|waiting| waiting.kind != akone_core::scheduler::SchedulerKind::New)
         .map(|waiting| waiting.until_ms.unwrap())
         .max()
         .unwrap();
@@ -1626,7 +1626,7 @@ pub fn early_sitting_prepare(scene: &SessionScene, session: &mut shuhari_core::s
     let survey = session
         .peek(
             SchedulerAsk::Next,
-            shuhari_core::indicator::IndicatorMinimum::Setting,
+            akone_core::indicator::IndicatorMinimum::Setting,
         )
         .unwrap()
         .decision
@@ -1640,7 +1640,7 @@ pub fn early_sitting_prepare(scene: &SessionScene, session: &mut shuhari_core::s
         "{survey:?}"
     );
     session
-        .settings_set(&shuhari_core::settings::SettingsChange {
+        .settings_set(&akone_core::settings::SettingsChange {
             daily_target_minutes: Some(EARLY_SITTING_TARGET_MINUTES),
             ..Default::default()
         })
@@ -1650,10 +1650,10 @@ pub fn early_sitting_prepare(scene: &SessionScene, session: &mut shuhari_core::s
 /// The early sitting, after `early_sitting_prepare`: the first new card, failed; cards not yet due, passed, while it waits out its re-show gap; its re-show, passed; then the scheduler's next picks, passed, up to and including a second new card or two picks, whichever comes first. Returns the reasons picked, in order. Under the rule in force the second new card comes at once after the re-show: the early reviews did not count toward the target. Had they counted, it would not have.
 pub fn early_sitting(
     scene: &SessionScene,
-    session: &mut shuhari_core::session::Session,
-) -> Vec<shuhari_core::event::EventSchedulerReason> {
-    use shuhari_core::event::EventSchedulerReason;
-    use shuhari_core::history::Grade;
+    session: &mut akone_core::session::Session,
+) -> Vec<akone_core::event::EventSchedulerReason> {
+    use akone_core::event::EventSchedulerReason;
+    use akone_core::history::Grade;
     let mut reasons = Vec::new();
     let next = session.review_next().unwrap();
     reasons.push(early_sitting_review(
@@ -1668,12 +1668,11 @@ pub fn early_sitting(
     while after_reshow.is_none_or(|picks| picks < 2) {
         let next = session.review_next().unwrap();
         let think_ms = match &next {
-            shuhari_core::session::SessionNext::Presented(card) => match card.scheduler.pick_reason
-            {
+            akone_core::session::SessionNext::Presented(card) => match card.scheduler.pick_reason {
                 Some(EventSchedulerReason::EarlyUnestimated) => 15_000,
                 _ => 3_000,
             },
-            shuhari_core::session::SessionNext::Nothing(nothing) => {
+            akone_core::session::SessionNext::Nothing(nothing) => {
                 panic!("nothing on offer: {nothing:?}")
             }
         };
@@ -1691,18 +1690,18 @@ pub fn early_sitting(
 /// A review of the card `next` put up, passed after `think_ms`: the presented card.
 fn minimum_sitting_review(
     scene: &SessionScene,
-    session: &mut shuhari_core::session::Session,
-    next: shuhari_core::session::SessionNext,
-    grade: shuhari_core::history::Grade,
-) -> shuhari_core::session::SessionPresented {
-    let shuhari_core::session::SessionNext::Presented(card) = next else {
+    session: &mut akone_core::session::Session,
+    next: akone_core::session::SessionNext,
+    grade: akone_core::history::Grade,
+) -> akone_core::session::SessionPresented {
+    let akone_core::session::SessionNext::Presented(card) = next else {
         panic!("a card is up")
     };
     session.review_shown(1_800_000_100_000).unwrap();
     scene.clock.advance(3_000);
     session
         .review_reveal(
-            shuhari_core::event::EventRevealButton::Show,
+            akone_core::event::EventRevealButton::Show,
             1_800_000_101_000,
             vec![],
         )
@@ -1729,13 +1728,13 @@ pub fn minimum_sitting_fixture() -> AnkiFixture {
 /// Before the minimum sitting, with no new cards by themselves and the efficiency table of `recipe` built: every learned card, long overdue, reviewed, all but three failed (so that they are not of the guessable kind) and their returns passed; then, an hour at a time from two days later, until two or more cards are due, and the efficiency cut-offs set between the four highest efficiencies of the cards not yet due that count, so that each early card reviewed moves the level down a step.
 pub fn minimum_sitting_prepare(
     scene: &SessionScene,
-    session: &mut shuhari_core::session::Session,
-    recipe: shuhari_core::efficiency::EfficiencyRecipe,
+    session: &mut akone_core::session::Session,
+    recipe: akone_core::efficiency::EfficiencyRecipe,
 ) {
-    use shuhari_core::history::Grade;
-    use shuhari_core::indicator::IndicatorMinimum;
-    use shuhari_core::scheduler::{SchedulerAsk, SchedulerChoice, SchedulerReason};
-    use shuhari_core::settings::SettingsChange;
+    use akone_core::history::Grade;
+    use akone_core::indicator::IndicatorMinimum;
+    use akone_core::scheduler::{SchedulerAsk, SchedulerChoice, SchedulerReason};
+    use akone_core::settings::SettingsChange;
     session.efficiency_recipe_set(recipe);
     session
         .settings_set(&SettingsChange {
@@ -1756,10 +1755,10 @@ pub fn minimum_sitting_prepare(
         );
         assert_eq!(
             card.scheduler.pick_reason,
-            Some(shuhari_core::event::EventSchedulerReason::Due)
+            Some(akone_core::event::EventSchedulerReason::Due)
         );
     }
-    let clear = |session: &mut shuhari_core::session::Session| loop {
+    let clear = |session: &mut akone_core::session::Session| loop {
         let outlook = session
             .peek(SchedulerAsk::Next, IndicatorMinimum::Setting)
             .unwrap();
@@ -1777,7 +1776,7 @@ pub fn minimum_sitting_prepare(
         scene.clock.set(start + at_ms);
         clear(session);
     }
-    let due = |session: &mut shuhari_core::session::Session| {
+    let due = |session: &mut akone_core::session::Session| {
         session
             .peek(SchedulerAsk::Next, IndicatorMinimum::Setting)
             .unwrap()
@@ -1821,18 +1820,18 @@ pub fn minimum_sitting_prepare(
 
 /// A pick of the minimum sitting: the card put up, and the reading for deciding whether to start, read just before it.
 pub struct MinimumPick {
-    pub card: shuhari_core::session::SessionPresented,
-    pub starting: shuhari_core::indicator::Indicator,
+    pub card: akone_core::session::SessionPresented,
+    pub starting: akone_core::indicator::Indicator,
 }
 
 /// The minimum sitting, after `minimum_sitting_prepare`: the scheduler's picks, each passed, from the due cards through the cards not yet due, up to and including the first pick at which neither a due card nor one not yet due at the low cut-off or better is on offer. What is picked does not depend on the readings.
 pub fn minimum_sitting(
     scene: &SessionScene,
-    session: &mut shuhari_core::session::Session,
+    session: &mut akone_core::session::Session,
 ) -> Vec<MinimumPick> {
-    use shuhari_core::history::Grade;
-    use shuhari_core::indicator::IndicatorMinimum;
-    use shuhari_core::scheduler::SchedulerAsk;
+    use akone_core::history::Grade;
+    use akone_core::indicator::IndicatorMinimum;
+    use akone_core::scheduler::SchedulerAsk;
     let mut picks = Vec::new();
     loop {
         assert!(picks.len() < 40, "the sitting does not end");
@@ -1856,7 +1855,7 @@ pub fn minimum_sitting(
 #[derive(Clone)]
 pub struct Mailbox {
     pub id: String,
-    events: Vec<shuhari_core::store_event::EventWire>,
+    events: Vec<akone_core::store_event::EventWire>,
 }
 
 impl Mailbox {
@@ -1867,7 +1866,7 @@ impl Mailbox {
         }
     }
 
-    pub fn put(&mut self, events: &[shuhari_core::store_event::EventWire]) {
+    pub fn put(&mut self, events: &[akone_core::store_event::EventWire]) {
         for event in events {
             if self
                 .events
@@ -1880,7 +1879,7 @@ impl Mailbox {
     }
 
     /// The events after its number `after`, each with its number.
-    pub fn after(&self, after: i64) -> Vec<(i64, shuhari_core::store_event::EventWire)> {
+    pub fn after(&self, after: i64) -> Vec<(i64, akone_core::store_event::EventWire)> {
         (1_i64..)
             .zip(self.events.iter().cloned())
             .skip(after.max(0) as usize)
@@ -1895,7 +1894,7 @@ impl Mailbox {
 
 /// Sends `mailbox` up to `limit` of the events `session`'s store wrote and has not sent it, and records them sent; returns how many.
 pub fn mailbox_send(
-    session: &mut shuhari_core::session::Session,
+    session: &mut akone_core::session::Session,
     mailbox: &mut Mailbox,
     limit: usize,
 ) -> usize {
@@ -1913,16 +1912,16 @@ pub fn mailbox_send(
 
 /// Merges into `session` up to `limit` of the events `mailbox` holds after the last it gave the store; None when it had none to give.
 pub fn mailbox_receive(
-    session: &mut shuhari_core::session::Session,
+    session: &mut akone_core::session::Session,
     mailbox: &Mailbox,
     limit: usize,
-) -> Option<shuhari_core::store::EventsMerged> {
+) -> Option<akone_core::store::EventsMerged> {
     let after = session
         .store()
         .mailbox_cursors(&mailbox.id)
         .unwrap()
         .received_through;
-    let batch: Vec<(i64, shuhari_core::store_event::EventWire)> =
+    let batch: Vec<(i64, akone_core::store_event::EventWire)> =
         mailbox.after(after).into_iter().take(limit).collect();
     let through = batch.last()?.0;
     Some(
@@ -1958,16 +1957,16 @@ pub const SYNC_EXCHANGE_ROUNDS_MAX: usize = 20;
 pub struct SyncDevice {
     pub data: PathBuf,
     pub clock: ClockManual,
-    pub session: shuhari_core::session::Session,
+    pub session: akone_core::session::Session,
 }
 
 impl SyncDevice {
     /// Opens (creating if needed) the store at `data` with a clock at `start_ms` and the random seed `seed`.
     pub fn open(data: &Path, start_ms: i64, seed: u64) -> SyncDevice {
         let clock = ClockManual::new(start_ms, 1_000);
-        let session = shuhari_core::session::Session::new(
+        let session = akone_core::session::Session::new(
             store_open_clock(data, &clock, seed),
-            shuhari_core::template::MediaBase::new(SESSION_MEDIA_BASE).unwrap(),
+            akone_core::template::MediaBase::new(SESSION_MEDIA_BASE).unwrap(),
         );
         SyncDevice {
             data: data.to_path_buf(),
@@ -1984,9 +1983,9 @@ impl SyncDevice {
             session,
         } = self;
         drop(session);
-        let session = shuhari_core::session::Session::new(
+        let session = akone_core::session::Session::new(
             store_open_clock(&data, &clock, seed),
-            shuhari_core::template::MediaBase::new(SESSION_MEDIA_BASE).unwrap(),
+            akone_core::template::MediaBase::new(SESSION_MEDIA_BASE).unwrap(),
         );
         SyncDevice {
             data,
@@ -2019,7 +2018,7 @@ impl SyncDevice {
     /// The event ids of the store's log in fold order.
     pub fn fold_ids(&mut self) -> Vec<String> {
         let events = self.session.store().events().unwrap();
-        shuhari_core::event_ledger::events_fold_order(&events)
+        akone_core::event_ledger::events_fold_order(&events)
             .into_iter()
             .map(|event| event.event_id.clone())
             .collect()

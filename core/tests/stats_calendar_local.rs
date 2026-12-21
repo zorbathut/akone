@@ -1,7 +1,7 @@
 //! The device's calendar (`stats::StatsCalendarLocal`, the `local-calendar` feature): its days and hours are those of the machine's time zone, through daylight-saving changes.
 
+use akone_core::stats::{StatsCalendar, StatsCalendarLocal};
 use chrono::{Datelike, Offset, TimeZone, Timelike};
-use shuhari_core::stats::{StatsCalendar, StatsCalendarLocal};
 
 const DAY_MS: i64 = 86_400_000;
 const HOUR_MS: i64 = 3_600_000;

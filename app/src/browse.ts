@@ -253,11 +253,11 @@ export function browseReviewsText(reviews: number): string {
 export function browseStateDetailText(state: BrowseState, nowMs: number): string {
   switch (state.kind) {
     case "unsupported":
-      return "Shuhari can't show this card.";
+      return "Akone can't show this card.";
     case "suspended":
-      return "Suspended: Shuhari doesn't show it.";
+      return "Suspended: Akone doesn't show it.";
     case "anki":
-      return "Its deck hasn't been handed over: Anki schedules it, not Shuhari.";
+      return "Its deck hasn't been handed over: Anki schedules it, not Akone.";
     case "new":
       return "New: never reviewed.";
     case "reset":
@@ -297,14 +297,14 @@ export function browseReviewText(review: BrowseReview): string {
         default:
           return unreachable(review.role);
       }
-    case "shuhari": {
+    case "akone": {
       const marks = [
         review.stuck && grade !== undefined ? "stuck" : undefined,
         review.guessed ? "guess" : undefined,
         review.corrected ? "corrected" : undefined,
       ].filter((mark) => mark !== undefined);
       const answer = grade ?? (review.stuck ? "I'm stuck" : "no grade");
-      return marks.length === 0 ? `Shuhari: ${answer}` : `Shuhari: ${answer} (${marks.join(", ")})`;
+      return marks.length === 0 ? `Akone: ${answer}` : `Akone: ${answer} (${marks.join(", ")})`;
     }
     default:
       return unreachable(review);

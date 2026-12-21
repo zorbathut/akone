@@ -1,10 +1,19 @@
 //! The app's fitting of the model on a worker thread (`shuhari_app::model_fit_run`), with the runner stood in: what it ends in, that only one runs, that it and a table build never compute at once, that an out-of-date fit starts again, that the app fits by itself when a fit is due, and that a fit the app started lands only at Home's reading of the status, with the table for it started at once.
 
-use shuhari_core::store::AnkiImportReplace;
+use akone_core::store::AnkiImportReplace;
 use std::num::NonZeroUsize;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 
+use akone_core::event::{EventBody, EventModelFitRequest, EventRevealButton};
+use akone_core::history::Grade;
+use akone_core::model::{ModelError, ModelFit, ModelItems, model_fit};
+use akone_core::session::SessionNext;
+use akone_core::settings::SettingsChange;
+use akone_core::test_support::{
+    AnkiFixture, FIXTURE_DECK_TURKISH, Mailbox, RandomFake, SessionScene, SyncDevice,
+    mailbox_receive, mailbox_send,
+};
 use shuhari_app::app_state::{AppState, BACKUP_EVERY_WRITES};
 use shuhari_app::commands;
 use shuhari_app::dto::{
@@ -13,15 +22,6 @@ use shuhari_app::dto::{
 };
 use shuhari_app::efficiency_build::EfficiencyRunner;
 use shuhari_app::model_fit_run::ModelFitRunner;
-use shuhari_core::event::{EventBody, EventModelFitRequest, EventRevealButton};
-use shuhari_core::history::Grade;
-use shuhari_core::model::{ModelError, ModelFit, ModelItems, model_fit};
-use shuhari_core::session::SessionNext;
-use shuhari_core::settings::SettingsChange;
-use shuhari_core::test_support::{
-    AnkiFixture, FIXTURE_DECK_TURKISH, Mailbox, RandomFake, SessionScene, SyncDevice,
-    mailbox_receive, mailbox_send,
-};
 
 fn threads() -> NonZeroUsize {
     NonZeroUsize::new(2).unwrap()
@@ -114,7 +114,7 @@ fn run_of(state: &AppState) -> ModelFitRun {
     commands::status(state).unwrap().model_fit.run
 }
 
-fn model_events(state: &AppState) -> Vec<shuhari_core::event::EventModelFit> {
+fn model_events(state: &AppState) -> Vec<akone_core::event::EventModelFit> {
     let events = state.lock_recovered().session.store().events().unwrap();
     events
         .iter()
@@ -125,7 +125,7 @@ fn model_events(state: &AppState) -> Vec<shuhari_core::event::EventModelFit> {
         .collect()
 }
 
-fn model_event(state: &AppState) -> shuhari_core::event::EventModelFit {
+fn model_event(state: &AppState) -> akone_core::event::EventModelFit {
     let events = state.lock_recovered().session.store().events().unwrap();
     events
         .iter()
@@ -183,7 +183,7 @@ fn a_fit_that_fails_or_panics_ends_as_failed_and_records_nothing() {
         Arc::new(|_: &_| Err(shuhari_app::dto::ErrorReport::internal("test-failure")))
             as ModelFitRunner,
         Arc::new(
-            |_: &_| -> Result<shuhari_core::session::SessionFitRun, shuhari_app::dto::ErrorReport> {
+            |_: &_| -> Result<akone_core::session::SessionFitRun, shuhari_app::dto::ErrorReport> {
                 panic!("test-panic")
             },
         ) as ModelFitRunner,
@@ -577,7 +577,7 @@ fn an_automatic_refit_kept_by_the_kind_guard_reads_so_on_home() {
     .unwrap();
     let falling: Vec<f32> =
         serde_json::from_value(frozen["conditions"]["C4"]["parameters"].clone()).unwrap();
-    shuhari_core::test_support::frozen_write(&scene.frozen, &falling);
+    akone_core::test_support::frozen_write(&scene.frozen, &falling);
     let log = Arc::new(Mutex::new(Vec::new()));
     let state = state_open(&scene, runner_trained(Arc::clone(&log)), true, None);
     ready_quiet(&state, &scene, |session, scene| {
@@ -670,8 +670,8 @@ fn an_adopted_fit_reads_as_not_in_use_once_a_later_model_arrives_from_another_st
     }
 }
 
-fn model_event_id_of(session: &mut shuhari_core::session::Session) -> String {
-    shuhari_core::model_source::ModelInUse::latest(&session.store().ledger().unwrap())
+fn model_event_id_of(session: &mut akone_core::session::Session) -> String {
+    akone_core::model_source::ModelInUse::latest(&session.store().ledger().unwrap())
         .unwrap()
         .entry
         .event_id
@@ -682,9 +682,9 @@ fn ready_quiet(
     state: &AppState,
     scene: &SessionScene,
     model: impl FnOnce(
-        &mut shuhari_core::session::Session,
+        &mut akone_core::session::Session,
         &SessionScene,
-    ) -> Result<(), shuhari_core::Error>,
+    ) -> Result<(), akone_core::Error>,
 ) {
     state
         .with_session(|session| {
@@ -701,7 +701,7 @@ fn run_of_dto(state: &AppState) -> ModelFitRun {
 }
 
 fn model_event_id(state: &AppState) -> String {
-    shuhari_core::model_source::ModelInUse::latest(
+    akone_core::model_source::ModelInUse::latest(
         &state.lock_recovered().session.store().ledger().unwrap(),
     )
     .unwrap()

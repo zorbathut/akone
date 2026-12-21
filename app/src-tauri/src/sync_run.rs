@@ -1,10 +1,10 @@
-//! The app syncs with the server set up in `sync.json` (`shuhari_sync`) on threads of its own, the session's lock taken for each short local step of a round and never while it waits on the server (`RunSides`), so that reviewing goes on meanwhile.
+//! The app syncs with the server set up in `sync.json` (`akone_sync`) on threads of its own, the session's lock taken for each short local step of a round and never while it waits on the server (`RunSides`), so that reviewing goes on meanwhile.
 //!
-//! **When.** A whole round at start-up, each time Home is shown and when asked for (`sync_round_start`). This store's events are sent on their own (`shuhari_sync::sync_push`) as each write the app makes asks (`app_state::written_after`): an answer (a stuck press's review written as its card is taken down among them) at most every `SYNC_PUSH_AFTER_ANSWER_MIN_MS`, by the answers' own times; a correction or a card taken down without a review never, as it goes with the next sending or round; any other write (a settings change, a handover, an import, a fit stored, asked for or automatic) at once, whatever the answers' pace, so that it reaches the other devices without waiting for a round. They are also sent when the app goes to the background, so that reviews made on the phone leave it even if Home is never shown again (`sync_push_start`). Events a round merges in, and the marker it appends for them, ask for nothing. Nothing runs on a timer.
+//! **When.** A whole round at start-up, each time Home is shown and when asked for (`sync_round_start`). This store's events are sent on their own (`akone_sync::sync_push`) as each write the app makes asks (`app_state::written_after`): an answer (a stuck press's review written as its card is taken down among them) at most every `SYNC_PUSH_AFTER_ANSWER_MIN_MS`, by the answers' own times; a correction or a card taken down without a review never, as it goes with the next sending or round; any other write (a settings change, a handover, an import, a fit stored, asked for or automatic) at once, whatever the answers' pace, so that it reaches the other devices without waiting for a round. They are also sent when the app goes to the background, so that reviews made on the phone leave it even if Home is never shown again (`sync_push_start`). Events a round merges in, and the marker it appends for them, ask for nothing. Nothing runs on a timer.
 //!
 //! **At most one round and one sending at once** (`SyncStarter::dispatch`). One asked for while it cannot start is started once it can, one for however many were asked for meanwhile. A sending never runs while a round takes events in, and a round waits for a sending to end; a sending may run beside a round's media, as both pass the server only what it lacks. When the settings are set up anew or forgotten, a run under way gives up at its next step, touching neither the store nor the server again and recording nothing, and a run under the new settings may start at once beside it (`RunSides`). What a round noticed before it failed is kept for Home.
 //!
-//! **A round's events, then its media.** Once the events are in (`shuhari_sync::sync_push`, then `shuhari_sync::sync_receive`), the app's media resolver is renewed (a received import's media would otherwise be refused until a restart), the round counts as settled for the refit that waits for one (`AppState::model_fit_kick`), and `generation` goes up so that Home reads the status again; then the media its cards reference are fetched (`shuhari_sync::sync_media`), which on a device joining takes far longer, and the cards show without their files meanwhile. A round interrupted because a card went up is normal: what was merged stays, and the next round resumes. A failed round is shown on Home and stops nothing else.
+//! **A round's events, then its media.** Once the events are in (`akone_sync::sync_push`, then `akone_sync::sync_receive`), the app's media resolver is renewed (a received import's media would otherwise be refused until a restart), the round counts as settled for the refit that waits for one (`AppState::model_fit_kick`), and `generation` goes up so that Home reads the status again; then the media its cards reference are fetched (`akone_sync::sync_media`), which on a device joining takes far longer, and the cards show without their files meanwhile. A round interrupted because a card went up is normal: what was merged stays, and the next round resumes. A failed round is shown on Home and stops nothing else.
 //!
 //! **The account.** Joining it (setting sync up, or the password entered again) and changing its password run on a thread of their own too, as stretching the password takes up to a second or more on a phone and the server may be slow, and never take the session's lock; one at a time (`SyncControl::account`). Each writes `sync.json` only if the settings are still those it started under, and then counts as the settings set up anew (`SyncStarter::settings_changed`), so that a run under way with the old `auth` records nothing.
 //!
@@ -14,18 +14,18 @@ use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::thread::JoinHandle;
 
-use shuhari_core::Error;
-use shuhari_core::media::MediaResolver;
-use shuhari_core::session::Session;
-use shuhari_core::store::{EventsMerged, StorePaths};
-use shuhari_core::store_event::EventWire;
-use shuhari_core::store_file::{FileKind, FileRef};
-use shuhari_sync::account::{AccountJoined, account_join, account_password_change};
-use shuhari_sync::config::{
+use akone_core::Error;
+use akone_core::media::MediaResolver;
+use akone_core::session::Session;
+use akone_core::store::{EventsMerged, StorePaths};
+use akone_core::store_event::EventWire;
+use akone_core::store_file::{FileKind, FileRef};
+use akone_sync::account::{AccountJoined, account_join, account_password_change};
+use akone_sync::config::{
     SyncConfig, sync_config_path, sync_config_read, sync_config_remove, sync_config_write,
 };
-use shuhari_sync::http::server_url_check;
-use shuhari_sync::{
+use akone_sync::http::server_url_check;
+use akone_sync::{
     RemoteInfo, RemotePage, SyncError, SyncLocal, SyncMedia, SyncPushed, SyncRemote, sync_media,
     sync_push, sync_receive,
 };
@@ -369,7 +369,7 @@ impl SyncStarter {
         Ok(())
     }
 
-    /// Joins the account on a thread of its own (`shuhari_sync::account::account_join`), and with what that gives sets sync up anew; Home follows it in `SyncState::account`. One asked for while a step on the account runs is a second press of the button, an expected race, and is dropped.
+    /// Joins the account on a thread of its own (`akone_sync::account::account_join`), and with what that gives sets sync up anew; Home follows it in `SyncState::account`. One asked for while a step on the account runs is a second press of the button, an expected race, and is dropped.
     pub fn account_join_start(
         &self,
         server_url: String,
@@ -394,7 +394,7 @@ impl SyncStarter {
         });
     }
 
-    /// Gives the account a new password on a thread of its own (`shuhari_sync::account::account_password_change`), from the settings written, and writes the settings that gives; as `account_join_start`.
+    /// Gives the account a new password on a thread of its own (`akone_sync::account::account_password_change`), from the settings written, and writes the settings that gives; as `account_join_start`.
     pub fn password_change_start(&self, new_password: Zeroizing<String>) {
         let failed =
             |message: String, bug: bool| SyncAccount::PasswordChangeFailed { message, bug };
@@ -477,7 +477,7 @@ impl SyncStarter {
                     // The server holds the new password, which this device could not keep: it must be given it again.
                     Err(error) if changed => {
                         eprintln!(
-                            "shuhari: sync: the password changed, but its settings could not be written: {error}"
+                            "akone: sync: the password changed, but its settings could not be written: {error}"
                         );
                         let mut control = self.control();
                         control.account = Some(SyncAccount::PasswordChangeFailed {
@@ -496,7 +496,7 @@ impl SyncStarter {
             Err(error) => error,
         };
         eprintln!(
-            "shuhari: sync: a step on the account failed{}: {error}",
+            "akone: sync: a step on the account failed{}: {error}",
             if error.is_bug() { " on a bug" } else { "" }
         );
         let mut control = self.control();
@@ -627,7 +627,7 @@ impl SyncStarter {
                 workers.push(worker);
             }
             Err(error) => {
-                eprintln!("shuhari: the {name} thread could not be started: {error}");
+                eprintln!("akone: the {name} thread could not be started: {error}");
                 failed(self);
             }
         }
@@ -762,7 +762,7 @@ impl SyncStarter {
             }
             Err(error) => {
                 if self.sides(epoch).current() {
-                    eprintln!("shuhari: sync: fetching media stopped: {error}");
+                    eprintln!("akone: sync: fetching media stopped: {error}");
                 }
                 warnings.push(SyncWarning::MediaFailed {
                     message: error.to_string(),
@@ -782,7 +782,7 @@ impl SyncStarter {
             control.warnings = warnings;
             if let Err(error) = outcome {
                 eprintln!(
-                    "shuhari: sync: the round failed{}: {error}",
+                    "akone: sync: the round failed{}: {error}",
                     if error.is_bug() { " on a bug" } else { "" }
                 );
                 control.last = Some(SyncLast::Failed {
@@ -834,7 +834,7 @@ impl SyncStarter {
             }
             let error = outcome.err();
             if let Some(error) = &error {
-                eprintln!("shuhari: sync: sending failed: {error}");
+                eprintln!("akone: sync: sending failed: {error}");
                 if error_password_needed(error) {
                     control.password_needed = true;
                 }
@@ -858,7 +858,7 @@ impl SyncStarter {
                 None
             }
             Err(error) => {
-                eprintln!("shuhari: sync: the media received cannot be served: {error}");
+                eprintln!("akone: sync: the media received cannot be served: {error}");
                 Some(SyncWarning::MediaUnserved {
                     message: error.to_string(),
                 })
@@ -880,8 +880,8 @@ fn warnings_pushed(pushed: &SyncPushed) -> Vec<SyncWarning> {
     let mut warnings = Vec::new();
     for warning in &pushed.warnings {
         match warning {
-            shuhari_sync::SyncWarning::Unencrypted => {}
-            shuhari_sync::SyncWarning::ClockSkew {
+            akone_sync::SyncWarning::Unencrypted => {}
+            akone_sync::SyncWarning::ClockSkew {
                 local_ms,
                 server_ms,
             } => warnings.push(SyncWarning::ClockSkew {
@@ -951,7 +951,7 @@ fn warnings_merged(merged: &[EventsMerged]) -> Vec<SyncWarning> {
 
 #[cfg(test)]
 mod tests {
-    use shuhari_core::deck_import::DeckImportStale;
+    use akone_core::deck_import::DeckImportStale;
 
     use super::*;
 

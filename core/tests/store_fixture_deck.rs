@@ -8,16 +8,16 @@ mod support;
 
 use std::path::{Path, PathBuf};
 
-use shuhari_core::anki_package::PackageLimits;
-use shuhari_core::anki_read::{AnkiDeck, AnkiDeckKind};
-use shuhari_core::deck_handover::{CardEligibility, cards_eligibility};
-use shuhari_core::deck_import::{DeckImportOptions, deck_imports_stale};
-use shuhari_core::event::{EventBody, EventDeckImportDeck};
-use shuhari_core::history::Grade;
-use shuhari_core::session::{Session, SessionNext};
-use shuhari_core::store::{AnkiImportReplace, DeckImportDone, StoreOpenMode, StorePaths};
-use shuhari_core::store_event::event_export_jsonl;
-use shuhari_core::template::MediaBase;
+use akone_core::anki_package::PackageLimits;
+use akone_core::anki_read::{AnkiDeck, AnkiDeckKind};
+use akone_core::deck_handover::{CardEligibility, cards_eligibility};
+use akone_core::deck_import::{DeckImportOptions, deck_imports_stale};
+use akone_core::event::{EventBody, EventDeckImportDeck};
+use akone_core::history::Grade;
+use akone_core::session::{Session, SessionNext};
+use akone_core::store::{AnkiImportReplace, DeckImportDone, StoreOpenMode, StorePaths};
+use akone_core::store_event::event_export_jsonl;
+use akone_core::template::MediaBase;
 use support::{
     AnkiFixture, FIXTURE_DECK_TURKISH, PackageFixture, SESSION_MEDIA_BASE, SessionScene,
     card_turkish, dir_names, note_basic, store_open_mode, turkish_export,
@@ -140,16 +140,16 @@ fn store_fixture_v2_deck1_loads() {
     let status = session.status().unwrap();
     assert!(status.cards_excluded.is_empty());
     assert_eq!(status.reviews, 1);
-    let collected = shuhari_core::card_history::collection_inputs(session.store()).unwrap();
+    let collected = akone_core::card_history::collection_inputs(session.store()).unwrap();
     assert!(collected.inputs.notices.is_empty());
     let EventBody::Review(review) = events[5].body().unwrap() else {
         panic!("a review")
     };
-    let reviewed = shuhari_core::event::card_id_anki_parse(&review.card_id).unwrap();
+    let reviewed = akone_core::event::card_id_anki_parse(&review.card_id).unwrap();
     assert_eq!(collected.inputs.cards[&reviewed].reviews.len(), 1);
 }
 
-/// Writes the first deck-import fixture. Run once, by hand, when the fixture was first made: `SHUHARI_FIXTURE_OUT=<dir> cargo test -p shuhari-core --test store_fixture_deck -- --ignored store_fixture_v2_deck1_write`. Never rerun it to "update" the checked-in fixture.
+/// Writes the first deck-import fixture. Run once, by hand, when the fixture was first made: `SHUHARI_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_deck -- --ignored store_fixture_v2_deck1_write`. Never rerun it to "update" the checked-in fixture.
 #[test]
 #[ignore]
 fn store_fixture_v2_deck1_write() {
@@ -217,7 +217,7 @@ fn store_fixture_v2_deck1_write() {
     session.review_shown(scene.clock.peek()).unwrap();
     session
         .review_reveal(
-            shuhari_core::event::EventRevealButton::Show,
+            akone_core::event::EventRevealButton::Show,
             scene.clock.peek(),
             vec![],
         )

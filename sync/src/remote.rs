@@ -2,9 +2,9 @@
 
 use std::collections::BTreeSet;
 
-use shuhari_core::Error;
-use shuhari_core::store_event::EventWire;
-use shuhari_core::store_file::FileKind;
+use akone_core::Error;
+use akone_core::store_event::EventWire;
+use akone_core::store_file::FileKind;
 
 /// Where the server's mailbox stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,7 +22,7 @@ pub struct RemoteInfo {
 pub enum RecordUnusable {
     /// It is damaged, was put there by someone without this account's key, or holds an event no store can hold.
     Unreadable,
-    /// It was written by a newer version of Shuhari, which this one cannot read: an update would read it.
+    /// It was written by a newer version of Akone, which this one cannot read: an update would read it.
     Newer,
 }
 

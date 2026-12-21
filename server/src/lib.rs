@@ -1,4 +1,4 @@
-//! The Shuhari sync server: for each user, a mailbox that numbers the records their devices send as they arrive and gives them back in that order, and the links from their files to blobs; for every user together, the blobs. Everything it keeps was sealed on a device (`shuhari_sync::crypt`): it sees no password and no plaintext, and validates nothing about what it keeps but its shape and, for a blob, that it hashes to its id. The protocol is `shuhari_sync::protocol`.
+//! The Akone sync server: for each user, a mailbox that numbers the records their devices send as they arrive and gives them back in that order, and the links from their files to blobs; for every user together, the blobs. Everything it keeps was sealed on a device (`akone_sync::crypt`): it sees no password and no plaintext, and validates nothing about what it keeps but its shape and, for a blob, that it hashes to its id. The protocol is `akone_sync::protocol`.
 //!
 //! The data directory:
 //!
@@ -23,6 +23,18 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
+use akone_sync::crypt::{
+    CRYPT_ACCOUNT_SALT_LEN, CRYPT_KEY_CHECK_LEN, blob_id, blob_id_valid, bytes_equal_constant_time,
+    salt_fake,
+};
+use akone_sync::protocol::{
+    PROTOCOL_BLOB_SIZE_MAX, PROTOCOL_EVENTS_BODY_MAX, PROTOCOL_EVENTS_LIMIT_MAX,
+    PROTOCOL_EVENTS_PAGE_BYTES, PROTOCOL_HELD_IDS_MAX, PROTOCOL_LINK_SIZE_MAX,
+    PROTOCOL_MAILBOX_CHANGED, ProtocolAccount, ProtocolAccountSetup, ProtocolAppended,
+    ProtocolError, ProtocolInfo, ProtocolLink, ProtocolPasswordChange, ProtocolRecord,
+    ProtocolRecordNew, ProtocolSalt, protocol_event_id_valid, protocol_secret_hash,
+    protocol_user_name_valid,
+};
 use axum::Json;
 use axum::Router;
 use axum::body::Body;
@@ -35,18 +47,6 @@ use axum::routing::{get, post, put};
 use base64::Engine;
 use rusqlite::{Connection, OpenFlags, TransactionBehavior, params};
 use serde::Deserialize;
-use shuhari_sync::crypt::{
-    CRYPT_ACCOUNT_SALT_LEN, CRYPT_KEY_CHECK_LEN, blob_id, blob_id_valid, bytes_equal_constant_time,
-    salt_fake,
-};
-use shuhari_sync::protocol::{
-    PROTOCOL_BLOB_SIZE_MAX, PROTOCOL_EVENTS_BODY_MAX, PROTOCOL_EVENTS_LIMIT_MAX,
-    PROTOCOL_EVENTS_PAGE_BYTES, PROTOCOL_HELD_IDS_MAX, PROTOCOL_LINK_SIZE_MAX,
-    PROTOCOL_MAILBOX_CHANGED, ProtocolAccount, ProtocolAccountSetup, ProtocolAppended,
-    ProtocolError, ProtocolInfo, ProtocolLink, ProtocolPasswordChange, ProtocolRecord,
-    ProtocolRecordNew, ProtocolSalt, protocol_event_id_valid, protocol_secret_hash,
-    protocol_user_name_valid,
-};
 
 pub use blob::SERVER_BLOB_UNUSED_MAX_DAYS;
 pub use user::{UserListed, UserState, user_add, user_list, user_remove, user_reset};
@@ -204,7 +204,7 @@ fn dir_lock(paths: &ServerPaths) -> Result<std::fs::File, ServerError> {
     match file.try_lock() {
         Ok(()) => Ok(file),
         Err(std::fs::TryLockError::WouldBlock) => Err(ServerError::User(format!(
-            "another shuhari-server is serving {}",
+            "another akone-server is serving {}",
             paths.dir.display()
         ))),
         Err(std::fs::TryLockError::Error(error)) => Err(io_error(&path)(error)),
@@ -312,7 +312,7 @@ fn tmp_sweep(paths: &ServerPaths) -> Result<(), ServerError> {
 fn entry_remove(entry: &std::fs::DirEntry) -> Result<(), ServerError> {
     let path = entry.path();
     eprintln!(
-        "shuhari-server: removing {}, which no user's row names (left by a user's removal or reset that stopped short)",
+        "akone-server: removing {}, which no user's row names (left by a user's removal or reset that stopped short)",
         path.display()
     );
     if entry.file_type().map_err(io_error(&path))?.is_dir() {
@@ -401,7 +401,7 @@ impl From<ServerError> for Failure {
 impl IntoResponse for Failure {
     fn into_response(self) -> Response {
         if let Some(detail) = &self.internal {
-            eprintln!("shuhari-server: internal error: {detail}");
+            eprintln!("akone-server: internal error: {detail}");
         }
         let body = Json(ProtocolError {
             error: self.error,
@@ -410,7 +410,7 @@ impl IntoResponse for Failure {
         if self.status == StatusCode::UNAUTHORIZED {
             return (
                 self.status,
-                [(header::WWW_AUTHENTICATE, "Basic realm=\"shuhari\"")],
+                [(header::WWW_AUTHENTICATE, "Basic realm=\"sync\"")],
                 body,
             )
                 .into_response();
@@ -493,7 +493,7 @@ impl UploadLog {
             .into_iter()
             .map(|(name, bytes)| {
                 format!(
-                    "shuhari-server: uploads on {}: {name} sent {bytes} bytes",
+                    "akone-server: uploads on {}: {name} sent {bytes} bytes",
                     blob::day_date(day)
                 )
             })
@@ -1202,7 +1202,7 @@ pub struct ServerLimits {
     pub body_timeout: Duration,
     /// How long a connection may last in all, whatever it is doing: the end for one whose client reads an answer too slowly.
     pub connection_timeout: Duration,
-    /// The most links a user may hold: each is one file (a snapshot, a manifest, a media file) of theirs, and every round lists them all, so that a user holding `auth` alone cannot grow the listing past what a device reads (`shuhari_sync::http::HTTP_JSON_RESPONSE_MAX`).
+    /// The most links a user may hold: each is one file (a snapshot, a manifest, a media file) of theirs, and every round lists them all, so that a user holding `auth` alone cannot grow the listing past what a device reads (`akone_sync::http::HTTP_JSON_RESPONSE_MAX`).
     pub links_max: usize,
 }
 
@@ -1236,7 +1236,7 @@ async fn connections_serve(
             Ok((stream, _)) => stream,
             Err(error) => {
                 // Out of file descriptors, say: reported, and tried again shortly rather than in a tight loop.
-                eprintln!("shuhari-server: accepting a connection: {error}");
+                eprintln!("akone-server: accepting a connection: {error}");
                 tokio::time::sleep(Duration::from_millis(100)).await;
                 continue;
             }
@@ -1270,7 +1270,7 @@ pub fn serve(
     // `dir_private` and `files_private` do nothing off Unix, the only platform the server is supported on.
     #[cfg(not(unix))]
     eprintln!(
-        "shuhari-server: warning: this platform is not supported for serving; the data directory and the files in it are not made private to the server's user"
+        "akone-server: warning: this platform is not supported for serving; the data directory and the files in it are not made private to the server's user"
     );
     let connection = server_open(&paths)?;
     // Held until the server ends.
@@ -1282,7 +1282,7 @@ pub fn serve(
     let expired = blob::blobs_expire(&paths)?;
     if expired > 0 {
         eprintln!(
-            "shuhari-server: deleted {expired} blobs unused for more than {SERVER_BLOB_UNUSED_MAX_DAYS} days before the latest use of any"
+            "akone-server: deleted {expired} blobs unused for more than {SERVER_BLOB_UNUSED_MAX_DAYS} days before the latest use of any"
         );
     }
     let salt_secret: Vec<u8> = {

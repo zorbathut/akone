@@ -6,9 +6,9 @@ use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use akone_sync::crypt::{MasterKey, blob_id};
+use akone_sync::protocol::{protocol_secret_hash, protocol_setup_code_canonical};
 use serde_json::{Value, json};
-use shuhari_sync::crypt::{MasterKey, blob_id};
-use shuhari_sync::protocol::{protocol_secret_hash, protocol_setup_code_canonical};
 use support::{
     BINARY, Server, base64_decode, base64_encode, basic, bytes_contain, command, files_at_rest,
     secret_of, tree,
@@ -74,7 +74,7 @@ fn assert_unauthorized(
     assert_eq!(status, 401, "{label}: {method} {path}");
     assert_eq!(
         authenticate.as_deref(),
-        Some("Basic realm=\"shuhari\""),
+        Some("Basic realm=\"sync\""),
         "{label}: {method} {path}"
     );
     assert_eq!(
@@ -573,7 +573,7 @@ fn blobs_are_taken_only_when_they_hash_to_their_id_and_given_back_as_taken() {
 
 #[test]
 fn bodies_larger_than_their_limits_are_refused() {
-    use shuhari_sync::protocol::{
+    use akone_sync::protocol::{
         PROTOCOL_BLOB_SIZE_MAX, PROTOCOL_EVENTS_BODY_MAX, PROTOCOL_HELD_IDS_MAX,
         PROTOCOL_LINK_SIZE_MAX,
     };
@@ -867,7 +867,7 @@ fn a_page_of_records_is_limited_in_record_bytes() {
     let (_, got) = server.json("GET", "/v1/events?after=3&limit=5000", &auth, None);
     assert_eq!(
         got.as_array().unwrap().len(),
-        shuhari_sync::protocol::PROTOCOL_EVENTS_LIMIT_MAX
+        akone_sync::protocol::PROTOCOL_EVENTS_LIMIT_MAX
     );
     let (_, got) = server.json("GET", "/v1/events?after=3&limit=2", &auth, None);
     assert_eq!(got.as_array().unwrap().len(), 2);
@@ -935,7 +935,7 @@ fn the_data_directory_is_private_and_served_by_one_server_at_a_time() {
         .unwrap()
         .read_to_string(&mut said)
         .unwrap();
-    assert!(said.contains("another shuhari-server"), "{said}");
+    assert!(said.contains("another akone-server"), "{said}");
     assert_eq!(
         server.request("GET", "/v1/info", Some("x"), None).0,
         401,
@@ -1132,7 +1132,7 @@ fn a_data_directory_of_format_1_is_refused_and_left_alone() {
         assert!(!output.status.success(), "{output:?}");
         let said = String::from_utf8_lossy(&output.stderr);
         assert!(
-            said.starts_with("shuhari-server: ")
+            said.starts_with("akone-server: ")
                 && said.contains(&data.display().to_string())
                 && !said.contains("panicked"),
             "{said}"
@@ -1153,7 +1153,7 @@ fn users_are_added_listed_reset_and_removed_by_name() {
         assert!(!output.status.success(), "{bad:?}");
         let said = String::from_utf8_lossy(&output.stderr);
         assert!(
-            said.starts_with("shuhari-server: ") && !said.contains("panicked"),
+            said.starts_with("akone-server: ") && !said.contains("panicked"),
             "{said}"
         );
     }
@@ -1161,7 +1161,7 @@ fn users_are_added_listed_reset_and_removed_by_name() {
         let output = command(&server.data(), &["user", verb, "nobody"]);
         assert!(!output.status.success(), "{verb}");
         assert!(
-            String::from_utf8_lossy(&output.stderr).starts_with("shuhari-server: "),
+            String::from_utf8_lossy(&output.stderr).starts_with("akone-server: "),
             "{output:?}"
         );
     }
@@ -1406,7 +1406,7 @@ fn a_data_directory_whose_server_db_is_missing_is_refused_and_its_data_kept() {
         assert!(!output.status.success(), "{output:?}");
         let said = String::from_utf8_lossy(&output.stderr);
         assert!(
-            said.starts_with("shuhari-server: ")
+            said.starts_with("akone-server: ")
                 && said.contains("server.db")
                 && !said.contains("panicked"),
             "{said}"
@@ -1449,7 +1449,7 @@ fn a_write_naming_another_mailbox_than_the_account_s_is_refused_whole() {
         let error: Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(
             error["error"],
-            shuhari_sync::protocol::PROTOCOL_MAILBOX_CHANGED
+            akone_sync::protocol::PROTOCOL_MAILBOX_CHANGED
         );
     }
     for (method, path) in [

@@ -188,7 +188,7 @@ const shownYear = $derived(years === undefined ? undefined : (calendarYear ?? ye
       <p class="muted">Loading…</p>
     {:else}
       {#if stats.cards_unusable > 0}
-        <p class="muted">{cardsText(stats.cards_unusable)} with a history that can't be used: their Shuhari reviews count only in the last 24 hours.</p>
+        <p class="muted">{cardsText(stats.cards_unusable)} with a history that can't be used: their Akone reviews count only in the last 24 hours.</p>
       {/if}
 
       <section data-section="today">
@@ -244,7 +244,7 @@ const shownYear = $derived(years === undefined ? undefined : (calendarYear ?? ye
           <StatsChoices name="reviews-measure" options={STATS_MEASURES} labels={STATS_MEASURE_LABELS} value={reviewsMeasure} onChoose={(next) => (reviewsMeasure = next)} />
         </div>
         <StatsChart name="reviews" title="Reviews" bars={statsReviewsBars(stats, reviewsRange, reviewsMeasure)} series={KIND_SERIES} cumulative="share" fractional={reviewsMeasure === "time"} valueText={reviewsMeasure === "count" ? String : (minutes) => `${minutes} min`} />
-        <p class="muted">{statsReviewsSummary(stats, reviewsRange)} Anki's reviews and Shuhari's are summed; each bar's details tell them apart.</p>
+        <p class="muted">{statsReviewsSummary(stats, reviewsRange)} Anki's reviews and Akone's are summed; each bar's details tell them apart.</p>
       </section>
 
       <section data-section="card-counts">
@@ -337,16 +337,16 @@ const shownYear = $derived(years === undefined ? undefined : (calendarYear ?? ye
         <div class="tables">
           <table class="retention">
             <thead>
-              <tr><th>Shuhari</th><th class="number">Young</th><th class="number">Mature</th><th class="number">Total</th><th class="number">Predicted</th></tr>
+              <tr><th>Akone</th><th class="number">Young</th><th class="number">Mature</th><th class="number">Total</th><th class="number">Predicted</th></tr>
             </thead>
             <tbody>
               {#each RETENTION_ROWS as [key, label] (key)}
                 {@const window = stats.retention[key]}
                 <tr>
                   <td>{label}</td>
-                  {@render passedCell(window.shuhari.young)}
-                  {@render passedCell(window.shuhari.mature)}
-                  {@render passedCell(statsPassedOf(window.shuhari.young, window.shuhari.mature))}
+                  {@render passedCell(window.akone.young)}
+                  {@render passedCell(window.akone.mature)}
+                  {@render passedCell(statsPassedOf(window.akone.young, window.akone.mature))}
                   <td class="number">{statsPredictedText(window)}</td>
                 </tr>
               {/each}
@@ -369,7 +369,7 @@ const shownYear = $derived(years === undefined ? undefined : (calendarYear ?? ye
             </tbody>
           </table>
         </div>
-        <p class="muted">Predicted: the recall the model gave each Shuhari review's card when it was picked, on average, beside the share that passed.</p>
+        <p class="muted">Predicted: the recall the model gave each Akone review's card when it was picked, on average, beside the share that passed.</p>
       </section>
 
       <section data-section="hours">
@@ -396,7 +396,7 @@ const shownYear = $derived(years === undefined ? undefined : (calendarYear ?? ye
           <StatsChoices name="started-range" options={STATS_RANGES} labels={STATS_RANGE_LABELS} value={startedRange} onChoose={(next) => (startedRange = next)} />
         </div>
         <StatsChart name="started" title="Started" bars={statsStartedBars(stats, startedRange)} series={CARDS_SERIES} cumulative="share" />
-        <p class="muted">Cards by the day of their first review ever, in Anki or Shuhari.</p>
+        <p class="muted">Cards by the day of their first review ever, in Anki or Akone.</p>
       </section>
     {/if}
   </div>

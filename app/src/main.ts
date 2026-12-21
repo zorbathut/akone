@@ -28,7 +28,7 @@ const app = appModelCreate({
         backButtonListen(
           (handler) => onBackButtonPress(handler),
           onBack,
-          (error) => console.error("[shuhari] the back key", error),
+          (error) => console.error("[akone] the back key", error),
         )
     : undefined,
 });
@@ -50,10 +50,10 @@ getCurrentWindow()
     try {
       await app.close();
     } catch (error) {
-      console.error("[shuhari] taking down the card at close failed", error);
+      console.error("[akone] taking down the card at close failed", error);
     }
   })
-  .catch((error) => console.error("[shuhari] cannot watch for the window closing; a card left up will be taken down without its focus lapses", error));
+  .catch((error) => console.error("[akone] cannot watch for the window closing; a card left up will be taken down without its focus lapses", error));
 
 async function start(): Promise<void> {
   await app.start();
@@ -65,4 +65,4 @@ async function start(): Promise<void> {
   }
 }
 
-start().catch((error) => console.error("[shuhari] start failed", error));
+start().catch((error) => console.error("[akone] start failed", error));

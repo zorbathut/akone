@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from shuhari_research.session import session_ids
+from akone_research.session import session_ids
 
 MIN = 60_000
 

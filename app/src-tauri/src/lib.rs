@@ -1,4 +1,4 @@
-//! The Shuhari app: a Tauri shell over the core, on the desktop (`run`) and on Android (`run_android`). See `ipc` for the commands, `commands` for what they do, and `app/src` for the front end.
+//! The Akone app: a Tauri shell over the core, on the desktop (`run`) and on Android (`run_android`). See `ipc` for the commands, `commands` for what they do, and `app/src` for the front end.
 
 pub mod app_state;
 mod background;
@@ -25,8 +25,8 @@ mod win32;
 use std::path::Path;
 
 #[cfg(not(target_os = "android"))]
-use shuhari_core::env::env_retired_check;
-use shuhari_core::env::{Clock, Moment, Random};
+use akone_core::env::env_retired_check;
+use akone_core::env::{Clock, Moment, Random};
 use tauri::{Manager, RunEvent};
 
 use crate::app_state::{AppStartup, AppState, BACKUP_EVERY_WRITES};
@@ -40,9 +40,9 @@ use crate::media_scheme::{MEDIA_SCHEME, media_respond};
 use crate::model_fit_run::model_fit_runner_default;
 use crate::sync_run::{SyncAllowance, sync_remote_open_http};
 #[cfg(not(target_os = "android"))]
-use shuhari_core::store::StorePaths;
+use akone_core::store::StorePaths;
 #[cfg(not(target_os = "android"))]
-use shuhari_sync::config::sync_config_path;
+use akone_sync::config::sync_config_path;
 
 struct ClockSystem;
 
@@ -134,7 +134,7 @@ fn app_open(selfdrive: Option<&str>) -> Result<AppState, ErrorReport> {
     ) {
         None => SyncAllowance::Allowed(sync_remote_open_http()),
         Some(off) => {
-            eprintln!("shuhari: this app does not sync: {off:?}");
+            eprintln!("akone: this app does not sync: {off:?}");
             SyncAllowance::Withheld(off)
         }
     };
@@ -182,7 +182,7 @@ fn media_handler(
                 let response = media_respond(&state.media_resolver(), state.media_base(), &request);
                 if cfg!(debug_assertions) && state.info().selfdrive.is_some() {
                     println!(
-                        "[shuharimedia] {} {} -> {}",
+                        "[akonemedia] {} {} -> {}",
                         request.method(),
                         request.uri(),
                         response.status().as_u16()
@@ -208,17 +208,17 @@ fn signals_watch(app: tauri::AppHandle) {
         Ok(signals) => signals,
         Err(error) => {
             eprintln!(
-                "shuhari: cannot watch for termination signals; a card up when the app is killed will not be taken down: {error}"
+                "akone: cannot watch for termination signals; a card up when the app is killed will not be taken down: {error}"
             );
             return;
         }
     };
     std::thread::spawn(move || {
         if let Some(signal) = signals.forever().next() {
-            eprintln!("shuhari: signal {signal}: closing");
+            eprintln!("akone: signal {signal}: closing");
             if let Ok(state) = app.state::<AppStartup>().get() {
                 for line in commands::close(state) {
-                    eprintln!("shuhari: {line}");
+                    eprintln!("akone: {line}");
                 }
             }
             app.exit(0);
@@ -229,7 +229,7 @@ fn signals_watch(app: tauri::AppHandle) {
 /// Reports why the app could not start, or starts a round of sync if it is set up, and the fit its store may be due.
 fn startup_kick(startup: &AppStartup) {
     match startup.get() {
-        Err(error) => eprintln!("shuhari: cannot start: {}", error.message),
+        Err(error) => eprintln!("akone: cannot start: {}", error.message),
         Ok(state) => {
             state.sync().round_start();
             // Off the window's thread: reading whether a fit is due reads the whole log.
@@ -285,14 +285,14 @@ pub fn run() {
         if let RunEvent::Exit = event {
             if let Ok(state) = app.state::<AppStartup>().get() {
                 for line in commands::close(state) {
-                    eprintln!("shuhari: {line}");
+                    eprintln!("akone: {line}");
                 }
             }
             #[cfg(selfdrive)]
             {
                 let status = selfdrive::selfdrive_exit_status(app);
                 if status != 0 {
-                    eprintln!("shuhari: selfdrive: the script failed");
+                    eprintln!("akone: selfdrive: the script failed");
                     std::process::exit(status);
                 }
             }
@@ -309,7 +309,7 @@ pub fn run_android() {
     let logcat = logcat::logcat_stdio_redirect();
     // The offset the clock gives every event; without it the phone's local times cannot be checked.
     eprintln!(
-        "shuhari: starting, version {}, build {}, the clock's UTC offset {} minutes",
+        "akone: starting, version {}, build {}, the clock's UTC offset {} minutes",
         env!("CARGO_PKG_VERSION"),
         option_env!("SHUHARI_BUILD_ID").unwrap_or("unnamed"),
         ClockSystem.now().utc_offset_minutes
@@ -327,7 +327,7 @@ pub fn run_android() {
                 // The app data directory is the app's whole private directory (`/data/user/0/<id>`, the WebView's own files among others), so the store takes a directory of its own in it.
                 .map(|dir| dir.join("shuhari"));
             if let Ok(dir) = &dir {
-                eprintln!("shuhari: the store is in {}", dir.display());
+                eprintln!("akone: the store is in {}", dir.display());
             }
             let startup = AppStartup::new(dir.and_then(|dir| {
                 app_open_in(
@@ -350,7 +350,7 @@ pub fn run_android() {
             && let Ok(state) = app.state::<AppStartup>().get()
         {
             for line in commands::close(state) {
-                eprintln!("shuhari: {line}");
+                eprintln!("akone: {line}");
             }
         }
     });

@@ -73,7 +73,7 @@ function written(kind: string) {
 }
 
 function sound(name: string): MediaSound {
-  return { name, url: `shuharimedia://localhost/${name}` };
+  return { name, url: `akonemedia://localhost/${name}` };
 }
 
 function card(id: number, newOther = 0): ReviewCard {

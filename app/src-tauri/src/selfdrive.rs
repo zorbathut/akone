@@ -2,7 +2,7 @@
 //!
 //! A script that fails says why on the console and makes the app exit with status 1 once the window has closed.
 //!
-//! It runs from a build of its own, with the front end built in, which `cargo test` cannot overwrite with a build lacking it: in `app/`, `CARGO_TARGET_DIR=../../target/selfdrive npx tauri build --debug --no-bundle` (tauri runs cargo in `app/src-tauri`, so the directory is relative to that, and the build lands in the repository's `target/selfdrive`), then `SHUHARI_DATA_DIR=<a scratch copy> SHUHARI_SELFDRIVE=<script> SHUHARI_SELFDRIVE_SHOTS=<absolute dir> WEBKIT_DISABLE_COMPOSITING_MODE=1 env -u WAYLAND_DISPLAY GDK_BACKEND=x11 xvfb-run -a ../target/selfdrive/debug/shuhari-app`.
+//! It runs from a build of its own, with the front end built in, which `cargo test` cannot overwrite with a build lacking it: in `app/`, `CARGO_TARGET_DIR=../../target/selfdrive npx tauri build --debug --no-bundle` (tauri runs cargo in `app/src-tauri`, so the directory is relative to that, and the build lands in the repository's `target/selfdrive`), then `SHUHARI_DATA_DIR=<a scratch copy> SHUHARI_SELFDRIVE=<script> SHUHARI_SELFDRIVE_SHOTS=<absolute dir> WEBKIT_DISABLE_COMPOSITING_MODE=1 env -u WAYLAND_DISPLAY GDK_BACKEND=x11 xvfb-run -a ../target/selfdrive/debug/akone-app`.
 //!
 //! Self-drive refuses to start while `WAYLAND_DISPLAY` is set: GTK prefers Wayland to the `DISPLAY` that Xvfb gives, so under a Wayland session the window would open on the user's desktop instead of on Xvfb. It refuses on stderr and exits with status 2 before Tauri starts (`selfdrive_display_check`), since a refusal shown the usual way, in the app's window, would itself open one.
 //!
@@ -94,7 +94,7 @@ pub fn selfdrive_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::E
         match WebViewExt::settings(&webview.inner()) {
             Some(settings) => settings.set_enable_write_console_messages_to_stdout(true),
             None => eprintln!(
-                "shuhari: selfdrive: the webview has no settings; its console will not reach stdout"
+                "akone: selfdrive: the webview has no settings; its console will not reach stdout"
             ),
         }
     })?;
@@ -150,7 +150,7 @@ pub async fn selfdrive_snapshot(
                         });
                     if sender.send(outcome).is_err() {
                         eprintln!(
-                            "shuhari: selfdrive: a snapshot finished after its command gave up"
+                            "akone: selfdrive: a snapshot finished after its command gave up"
                         );
                     }
                 },

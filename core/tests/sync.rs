@@ -1,19 +1,19 @@
-//! Stores exchanging events through a mailbox: a merge stores what a store does not hold, verbatim, and the fold puts every store's events in one order, so that stores holding the same events fold them alike, whatever their clocks said and whatever order the events arrived in. Alike on one platform's floating-point maths, as every store here is: on another the figures worked out from the model may differ (`shuhari_core::efficiency` module documentation, "Determinism").
+//! Stores exchanging events through a mailbox: a merge stores what a store does not hold, verbatim, and the fold puts every store's events in one order, so that stores holding the same events fold them alike, whatever their clocks said and whatever order the events arrived in. Alike on one platform's floating-point maths, as every store here is: on another the figures worked out from the model may differ (`akone_core::efficiency` module documentation, "Determinism").
 
 mod support;
 
-use shuhari_core::store::AnkiImportReplace;
+use akone_core::store::AnkiImportReplace;
 use std::path::{Path, PathBuf};
 
-use shuhari_core::ErrorUser;
-use shuhari_core::event::{
+use akone_core::ErrorUser;
+use akone_core::event::{
     EventBody, EventPayload, EventRevealButton, EventSyncMerged, card_id_anki,
 };
-use shuhari_core::history::Grade;
-use shuhari_core::session::{Session, SessionNext};
-use shuhari_core::settings::SettingsChange;
-use shuhari_core::store_event::{EventRecord, EventWire, event_export_jsonl};
-use shuhari_core::store_file::{FileKind, file_read, file_write};
+use akone_core::history::Grade;
+use akone_core::session::{Session, SessionNext};
+use akone_core::settings::SettingsChange;
+use akone_core::store_event::{EventRecord, EventWire, event_export_jsonl};
+use akone_core::store_file::{FileKind, file_read, file_write};
 use support::{
     AnkiFixture, DAY_MS, FIXTURE_DECK_TURKISH, Mailbox, REVIEW_CARD_LEARNED, SESSION_START_MS,
     SessionScene, SyncDevice, mailbox_receive, mailbox_send,
@@ -97,7 +97,7 @@ fn assert_alike(devices: &mut [&mut SyncDevice]) {
     let ids = first.fold_ids();
     // The fold is in time order: every event keeps the time its writer stamped.
     let events = first.session.store().events().unwrap();
-    let times: Vec<i64> = shuhari_core::event_ledger::events_fold_order(&events)
+    let times: Vec<i64> = akone_core::event_ledger::events_fold_order(&events)
         .iter()
         .map(|event| event.time_ms)
         .collect();
@@ -390,7 +390,7 @@ fn reviews_lost_by_a_restore_and_a_later_one_on_the_restored_store_end_on_the_la
     assert_alike(&mut [&mut a, &mut b]);
     for device in [&mut a, &mut b] {
         let collected =
-            shuhari_core::card_history::collection_inputs(device.session.store()).unwrap();
+            akone_core::card_history::collection_inputs(device.session.store()).unwrap();
         let inputs = &collected.inputs.cards[&REVIEW_CARD_LEARNED];
         assert_eq!(inputs.reviews.last().unwrap().review_id, good.event_id);
         let history = inputs.history(REVIEW_CARD_LEARNED).unwrap();
@@ -417,8 +417,8 @@ fn a_review_written_before_a_held_event_stamped_later_is_folded_where_it_sorts()
     assert_eq!(a.session.live_verify().unwrap(), Vec::<String>::new());
     a.session
         .peek(
-            shuhari_core::scheduler::SchedulerAsk::Next,
-            shuhari_core::indicator::IndicatorMinimum::Setting,
+            akone_core::scheduler::SchedulerAsk::Next,
+            akone_core::indicator::IndicatorMinimum::Setting,
         )
         .unwrap();
     assert_eq!(a.session.live_verify().unwrap(), Vec::<String>::new());
@@ -920,7 +920,7 @@ fn merging_is_refused_while_a_card_is_up() {
     assert!(matches!(
         b.session
             .events_merge(&batch, &[], &mailbox.id, mailbox.count() as i64),
-        Err(shuhari_core::Error::SessionTransition { .. })
+        Err(akone_core::Error::SessionTransition { .. })
     ));
     assert_eq!(b.session.store().events().unwrap(), events);
     b.session.review_abandon(None, vec![], Vec::new()).unwrap();
@@ -1191,7 +1191,7 @@ fn a_change_written_while_a_later_stamped_one_of_its_kind_is_held_says_it_is_not
     }
     assert!(import.not_in_force.is_none());
     exchange_all(&mut mailbox, &mut [&mut b, &mut a], &[]);
-    let later = |written: &shuhari_core::session::SessionWritten| {
+    let later = |written: &akone_core::session::SessionWritten| {
         assert_eq!(written.not_in_force.len(), 1, "{:?}", written.not_in_force);
         written.not_in_force[0].in_force.clone()
     };
@@ -1316,7 +1316,7 @@ fn a_kept_fit_is_not_reported_out_of_force() {
     exchange_all(&mut mailbox, &mut [&mut b, &mut a], &[]);
     let job = a
         .session
-        .model_fit_job(&[1], shuhari_core::model_source::ModelFitRequest::Asked)
+        .model_fit_job(&[1], akone_core::model_source::ModelFitRequest::Asked)
         .unwrap();
     // Parameters equal to the model in use's cannot beat it: the fit is kept.
     let in_use = a
@@ -1331,13 +1331,13 @@ fn a_kept_fit_is_not_reported_out_of_force() {
         .clone();
     let run = job
         .run_with(std::num::NonZeroUsize::new(1).unwrap(), |_, _| {
-            Ok(shuhari_core::model::ModelFit {
+            Ok(akone_core::model::ModelFit {
                 parameters: in_use.clone(),
-                fallback: shuhari_core::model::ModelFallback::None,
+                fallback: akone_core::model::ModelFallback::None,
             })
         })
         .unwrap();
-    let shuhari_core::session::SessionFitStored::Written(fitted) =
+    let akone_core::session::SessionFitStored::Written(fitted) =
         a.session.model_fit_store(run).unwrap()
     else {
         panic!("stored")
@@ -1368,16 +1368,16 @@ fn fit_automatic(session: &mut Session) {
     let job = session
         .model_fit_job(
             &[1, 2],
-            shuhari_core::model_source::ModelFitRequest::Automatic,
+            akone_core::model_source::ModelFitRequest::Automatic,
         )
         .unwrap();
     let run = job
         .run_with(std::num::NonZeroUsize::new(2).unwrap(), |_, seed| {
-            let mut parameters = shuhari_core::model::MODEL_DEFAULT_PARAMETERS.to_vec();
+            let mut parameters = akone_core::model::MODEL_DEFAULT_PARAMETERS.to_vec();
             parameters[0] *= 1.3 + seed as f32 / 10.0;
-            Ok(shuhari_core::model::ModelFit {
+            Ok(akone_core::model::ModelFit {
                 parameters,
-                fallback: shuhari_core::model::ModelFallback::None,
+                fallback: akone_core::model::ModelFallback::None,
             })
         })
         .unwrap();
@@ -1507,10 +1507,10 @@ fn reviews_a_fit_never_saw_count_toward_a_refit_wherever_their_clock_put_them() 
     fit_automatic(&mut a.session);
     review(&mut a, Grade::Good);
     let refit = a.session.model_refit().unwrap();
-    let collected = shuhari_core::card_history::collection_inputs(a.session.store()).unwrap();
+    let collected = akone_core::card_history::collection_inputs(a.session.store()).unwrap();
     assert_eq!(
         refit.reviews_since,
-        shuhari_core::model_source::reviews_after(
+        akone_core::model_source::reviews_after(
             &collected.inputs.cards,
             refit.since.unwrap().data_cutoff_ms
         )

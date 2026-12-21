@@ -1,22 +1,22 @@
 [package]
-name = "shuhari-cli"
+name = "akone-cli"
 version = "0.1.0"
 edition = "2024"
-description = "Command-line front end to the Shuhari core."
+description = "Command-line front end to the Akone core."
 license = "MIT"
 publish = false
 
 [dependencies]
 chrono = "0.4.45"
 clap = { version = "4.6.7", features = ["derive"] }
-shuhari-core = { version = "0.1.0", path = "../core", features = ["local-calendar"] }
-shuhari-sync = { version = "0.1.0", path = "../sync" }
+akone-core = { version = "0.1.0", path = "../core", features = ["local-calendar"] }
+akone-sync = { version = "0.1.0", path = "../sync" }
 getrandom = "0.4.3"
 # The password and setup code read from their files are wiped from memory once used.
 zeroize = "1.9.1"
 
 [dev-dependencies]
-shuhari-core = { version = "0.1.0", path = "../core", features = ["local-calendar", "test-support"] }
-shuhari-server = { version = "0.1.0", path = "../server" }
+akone-core = { version = "0.1.0", path = "../core", features = ["local-calendar", "test-support"] }
+akone-server = { version = "0.1.0", path = "../server" }
 tempfile = "3.27.0"
 serde_json = "1.0.154"

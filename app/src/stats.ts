@@ -1,4 +1,4 @@
-// The Statistics screen's controller and the reductions its charts draw from. The core reduces the history to per-day maps, fine histograms and fixed windows (`shuhari_core::stats`); this picks the ranges, coarsens to at most `STATS_BINS_MAX` bars, adds cumulative lines and places the calendar. Days are local days counted from 1970-01-01 (day 0, a Thursday), as the core gives them; nothing here reads the clock or the time zone, so the arithmetic holds across daylight saving.
+// The Statistics screen's controller and the reductions its charts draw from. The core reduces the history to per-day maps, fine histograms and fixed windows (`akone_core::stats`); this picks the ranges, coarsens to at most `STATS_BINS_MAX` bars, adds cumulative lines and places the calendar. Days are local days counted from 1970-01-01 (day 0, a Thursday), as the core gives them; nothing here reads the clock or the time zone, so the arithmetic holds across daylight saving.
 
 import type {
   Stats,
@@ -334,10 +334,10 @@ export const STATS_KIND_LABELS: Readonly<Record<StatsKind, string>> = { learn: "
 /** Reviews or their study time. */
 export type StatsMeasure = "count" | "time";
 
-/** A day's reviews (or minutes) as points: each kind from Anki, then each from Shuhari, in `STATS_KINDS` order. */
+/** A day's reviews (or minutes) as points: each kind from Anki, then each from Akone, in `STATS_KINDS` order. */
 export function statsDayPoints(days: readonly StatsDay[], measure: StatsMeasure): StatsPoint[] {
   const of = (kinds: StatsKinds) => STATS_KINDS.map((kind) => (measure === "count" ? kinds[kind].reviews : kinds[kind].study_ms));
-  return days.map((day) => ({ key: day.day, values: [...of(day.anki), ...of(day.shuhari)] }));
+  return days.map((day) => ({ key: day.day, values: [...of(day.anki), ...of(day.akone)] }));
 }
 
 /** Each kind with its two sources summed, from the values `statsDayPoints` gives. */
@@ -345,10 +345,10 @@ export function statsKindsSummed(values: readonly number[]): number[] {
   return STATS_KINDS.map((_, index) => (values[index] ?? 0) + (values[index + STATS_KINDS.length] ?? 0));
 }
 
-/** The sum of the Anki values and of the Shuhari ones, from the values `statsDayPoints` gives. */
-export function statsSourcesSummed(values: readonly number[]): { readonly anki: number; readonly shuhari: number } {
+/** The sum of the Anki values and of the Akone ones, from the values `statsDayPoints` gives. */
+export function statsSourcesSummed(values: readonly number[]): { readonly anki: number; readonly akone: number } {
   const sum = (from: number) => values.slice(from, from + STATS_KINDS.length).reduce((total, value) => total + value, 0);
-  return { anki: sum(0), shuhari: sum(STATS_KINDS.length) };
+  return { anki: sum(0), akone: sum(STATS_KINDS.length) };
 }
 
 /** A tally as points of one series. */
@@ -378,7 +378,7 @@ export const STATS_SHARE_LABELS: Readonly<Record<StatsShareKey, string>> = {
   inactive: "Inactive",
 };
 
-/** The card counts as the share bar and table list them: the cards Shuhari can schedule, then those it does not (suspended, still in Anki, can't be shown), each apart (`separateInactive`) or as one. */
+/** The card counts as the share bar and table list them: the cards Akone can schedule, then those it does not (suspended, still in Anki, can't be shown), each apart (`separateInactive`) or as one. */
 export function statsShares(counts: StatsCardCounts, separateInactive: boolean): StatsShare[] {
   const active = STATS_SHARES_ACTIVE.map((key) => ({ key, cards: counts[key] }));
   if (separateInactive) {
@@ -429,7 +429,7 @@ function daysEarliest(stats: Stats): number | undefined {
   return stats.days[0]?.day;
 }
 
-/** Reviews (or their study time, drawn in minutes so that the axis falls on round minutes) per bar by kind, Anki's and Shuhari's summed and told apart in the tooltip. */
+/** Reviews (or their study time, drawn in minutes so that the axis falls on round minutes) per bar by kind, Anki's and Akone's summed and told apart in the tooltip. */
 export function statsReviewsBars(stats: Stats, range: StatsRange, measure: StatsMeasure): ChartBar[] {
   const amount = (value: number) => (measure === "count" ? String(value) : statsDurationText(value));
   const drawn = (value: number) => (measure === "count" ? value : value / 60_000);
@@ -439,12 +439,12 @@ export function statsReviewsBars(stats: Stats, range: StatsRange, measure: Stats
     const lines = [statsDaysSpanText(bin.start, bin.end)];
     STATS_KINDS.forEach((kind, index) => {
       const anki = bin.values[index] ?? 0;
-      const shuhari = bin.values[index + STATS_KINDS.length] ?? 0;
-      if (anki + shuhari > 0) {
-        lines.push(`${STATS_KIND_LABELS[kind]}: ${amount(anki + shuhari)} (Anki ${amount(anki)}, Shuhari ${amount(shuhari)})`);
+      const akone = bin.values[index + STATS_KINDS.length] ?? 0;
+      if (anki + akone > 0) {
+        lines.push(`${STATS_KIND_LABELS[kind]}: ${amount(anki + akone)} (Anki ${amount(anki)}, Akone ${amount(akone)})`);
       }
     });
-    lines.push(`Total: ${amount(sources.anki + sources.shuhari)}`);
+    lines.push(`Total: ${amount(sources.anki + sources.akone)}`);
     return { segments: statsKindsSummed(bin.values).map(drawn), tick: dayTick(bin.start, span.end - span.first), tooltip: lines };
   });
 }
@@ -460,7 +460,7 @@ export function statsReviewsSummary(stats: Stats, range: StatsRange): string {
   const inRange = stats.days.filter((day) => day.day >= span.first && day.day < span.end);
   const sum = (measure: StatsMeasure) => statsDayPoints(inRange, measure).reduce((total, point) => total + point.values.reduce((a, b) => a + b, 0), 0);
   const reviews = sum("count");
-  const studied = inRange.filter((day) => STATS_KINDS.some((kind) => day.anki[kind].reviews + day.shuhari[kind].reviews > 0)).length;
+  const studied = inRange.filter((day) => STATS_KINDS.some((kind) => day.anki[kind].reviews + day.akone[kind].reviews > 0)).length;
   const days = span.end - span.first;
   return `Days studied: ${studied} of ${days} (${statsPercentText(studied, days)}). ${statsReviewsText(reviews)} in ${statsDurationText(sum("time"))}${studied > 0 ? `, ${(reviews / studied).toFixed(1)} a day studied` : ""}.`;
 }
@@ -678,7 +678,7 @@ export function statsPassedText(count: StatsPassed): string {
   return statsPercentText(count.passed, count.passed + count.failed);
 }
 
-/** The mean recall predicted for a window's Shuhari reviews, a dash for none. */
+/** The mean recall predicted for a window's Akone reviews, a dash for none. */
 export function statsPredictedText(window: StatsRetentionWindow): string {
   return window.predicted_reviews === 0 ? "–" : `${((window.predicted_sum / window.predicted_reviews) * 100).toFixed(1)}%`;
 }
@@ -693,7 +693,7 @@ export function statsToday(stats: Stats): { readonly reviews: number; readonly m
     reviews: kinds.reduce((sum, value) => sum + value, 0),
     ms: times.reduce((sum, value) => sum + value, 0),
     kinds,
-    passed: statsPassedOf(window.anki.young, window.anki.mature, window.shuhari.young, window.shuhari.mature),
+    passed: statsPassedOf(window.anki.young, window.anki.mature, window.akone.young, window.akone.mature),
   };
 }
 
@@ -701,13 +701,13 @@ export function statsToday(stats: Stats): { readonly reviews: number; readonly m
 export function statsRollingText(stats: Stats, deck: boolean): { readonly amount: string; readonly what: string } {
   return {
     amount: `${statsReviewsText(stats.today.rolling.reviews)} in ${statsDurationText(stats.today.rolling.study_ms)}`,
-    what: deck ? "Shuhari's reviews of this deck's cards up to now." : "As Home counts them: Shuhari's reviews up to now.",
+    what: deck ? "Akone's reviews of this deck's cards up to now." : "As Home counts them: Akone's reviews up to now.",
   };
 }
 
 /** Reviews a day, both sources, for the calendar. */
 export function statsCalendarValues(stats: Stats): Map<number, number> {
-  return new Map(stats.days.map((day) => [day.day, STATS_KINDS.reduce((sum, kind) => sum + day.anki[kind].reviews + day.shuhari[kind].reviews, 0)]));
+  return new Map(stats.days.map((day) => [day.day, STATS_KINDS.reduce((sum, kind) => sum + day.anki[kind].reviews + day.akone[kind].reviews, 0)]));
 }
 
 /** The years the calendar steps through: from the first with a review to today's; it opens on the latest with a review (today's with none). */

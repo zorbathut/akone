@@ -6,11 +6,11 @@ from datetime import UTC, datetime
 
 import pytest
 
-from shuhari_research import cli
-from shuhari_research.anki_collection import Collection
-from shuhari_research.forward import METADATA_KEYS, frozen_validate
-from shuhari_research.model_fsrs import run_subprocess
-from shuhari_research.split import TooLittleData
+from akone_research import cli
+from akone_research.anki_collection import Collection
+from akone_research.forward import METADATA_KEYS, frozen_validate
+from akone_research.model_fsrs import run_subprocess
+from akone_research.split import TooLittleData
 
 from tests.support.histories import special_log, synthetic_logs
 from tests.support.logs import rev

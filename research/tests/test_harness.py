@@ -3,7 +3,7 @@ import math
 import numpy as np
 import pytest
 
-from shuhari_research.harness import benchmark_default_fsrs7, benchmark_moving_average, benchmark_targets
+from akone_research.harness import benchmark_default_fsrs7, benchmark_moving_average, benchmark_targets
 
 from tests.support.logs import DAY_MS, MINUTE_MS, learn, rev, reset
 

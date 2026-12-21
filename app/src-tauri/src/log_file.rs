@@ -54,20 +54,20 @@ pub fn log_file_redirect() {
         Ok(rotated) => rotated,
         Err(error) => {
             debug_output(&format!(
-                "shuhari: no log file; stdout and stderr go nowhere: {error}"
+                "akone: no log file; stdout and stderr go nowhere: {error}"
             ));
             return;
         }
     };
     eprintln!(
-        "shuhari: starting, process {}, version {}, build {}",
+        "akone: starting, process {}, version {}, build {}",
         std::process::id(),
         env!("CARGO_PKG_VERSION"),
         option_env!("SHUHARI_BUILD_ID").unwrap_or("unnamed"),
     );
     if let Some(error) = rotated {
         eprintln!(
-            "shuhari: the log could not be moved aside as {LOG_FILE_PREVIOUS}, and grows on: {error}"
+            "akone: the log could not be moved aside as {LOG_FILE_PREVIOUS}, and grows on: {error}"
         );
     }
 }

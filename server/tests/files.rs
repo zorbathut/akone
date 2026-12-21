@@ -2,11 +2,11 @@
 
 mod support;
 
+use akone_core::store_file::FileKind;
+use akone_core::test_support::sha256_hex;
+use akone_sync::SyncRemote;
+use akone_sync::crypt::{MasterKey, blob_id};
 use serde_json::{Value, json};
-use shuhari_core::store_file::FileKind;
-use shuhari_core::test_support::sha256_hex;
-use shuhari_sync::SyncRemote;
-use shuhari_sync::crypt::{MasterKey, blob_id};
 use support::{Server, base64_encode, bytes_contain, tree};
 
 /// Two users set up with keys of their own: their keys and `Authorization` headers.

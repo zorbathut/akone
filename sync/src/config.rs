@@ -3,8 +3,8 @@
 use std::io::Write;
 use std::path::PathBuf;
 
+use akone_core::store::StorePaths;
 use serde::{Deserialize, Serialize};
-use shuhari_core::store::StorePaths;
 
 use zeroize::Zeroizing;
 
@@ -129,7 +129,7 @@ pub fn sync_config_read(paths: &StorePaths) -> Result<SyncConfig, SyncError> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return Err(SyncError::Config {
                 detail: format!(
-                    "sync is not set up for {}; run `shuhari-cli sync-setup` first",
+                    "sync is not set up for {}; run `akone-cli sync-setup` first",
                     paths.dir.display()
                 ),
             });
@@ -153,7 +153,7 @@ pub fn sync_config_read(paths: &StorePaths) -> Result<SyncConfig, SyncError> {
         Some(format) if format == u64::from(SYNC_CONFIG_FORMAT) => {}
         Some(2) => {
             return Err(refused(
-                "was written by a version from before the program was renamed from Ezber, whose encryption this one does not read. The account has to be reset on the server once, for every device together (`shuhari-server user reset`); after that, each device forgets its sync settings and sets sync up again (on Home: Forget, then set up; or `shuhari-cli sync-setup`), and nothing else is deleted".to_string(),
+                "was written by a version from before the program was renamed from Ezber, whose encryption this one does not read. The account has to be reset on the server once, for every device together (`akone-server user reset`); after that, each device forgets its sync settings and sets sync up again (on Home: Forget, then set up; or `akone-cli sync-setup`), and nothing else is deleted".to_string(),
             ));
         }
         Some(format) if format > u64::from(SYNC_CONFIG_FORMAT) => {
@@ -163,7 +163,7 @@ pub fn sync_config_read(paths: &StorePaths) -> Result<SyncConfig, SyncError> {
         }
         _ => {
             return Err(refused(
-                "was written by an older version, which kept the password there; set sync up again (`shuhari-cli sync-setup`, or on Home) and delete nothing else".to_string(),
+                "was written by an older version, which kept the password there; set sync up again (`akone-cli sync-setup`, or on Home) and delete nothing else".to_string(),
             ));
         }
     }
@@ -185,7 +185,7 @@ pub fn sync_config_write(paths: &StorePaths, config: &SyncConfig) -> Result<(), 
     }
     std::fs::create_dir_all(&paths.tmp).map_err(io)?;
     let mut temp = tempfile::Builder::new()
-        .prefix(&format!("{}sync-", shuhari_core::store::TMP_PREFIX))
+        .prefix(&format!("{}sync-", akone_core::store::TMP_PREFIX))
         .tempfile_in(&paths.tmp)
         .map_err(io)?;
     // Mode 600 on Unix. Windows has no mode to set: there the file inherits its folder's access list. The app's own store is under the user's Local AppData, which only that user (and administrators) may read; an accepted limitation is a store put elsewhere with `SHUHARI_DATA_DIR`, in a folder others may read (one at the root of C: or of a second drive, say), whose `sync.json` they may then read too, the account's key with it.

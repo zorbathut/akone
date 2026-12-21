@@ -1,5 +1,13 @@
 //! The command layer against real stores built from synthetic collections: what each command returns and what it appends, without a Tauri runtime.
 
+use akone_core::event::{EventBody, EventReview, card_id_anki};
+use akone_core::session::SessionBrowseJob;
+use akone_core::store_event::EventRecord;
+use akone_core::test_support::{
+    AnkiFixture, FIXTURE_DECK_DEFAULT, FIXTURE_DECK_FILTERED, FIXTURE_DECK_TURKISH, PackageFixture,
+    REVIEW_CARD_LEARNED, REVIEW_CARD_NEW_EARLY, REVIEW_CARD_SUSPENDED, RandomFake, SessionScene,
+    card_turkish, note_basic, turkish_export,
+};
 use serde_json::Value;
 use shuhari_app::app_state::{AppState, BACKUP_EVERY_WRITES};
 use shuhari_app::commands;
@@ -15,14 +23,6 @@ use shuhari_app::dto::{
 };
 use shuhari_app::efficiency_build::{EfficiencyRunner, efficiency_runner_default};
 use shuhari_app::media_scheme::{MEDIA_BASE_URL, MEDIA_BASE_WEBKIT, media_respond};
-use shuhari_core::event::{EventBody, EventReview, card_id_anki};
-use shuhari_core::session::SessionBrowseJob;
-use shuhari_core::store_event::EventRecord;
-use shuhari_core::test_support::{
-    AnkiFixture, FIXTURE_DECK_DEFAULT, FIXTURE_DECK_FILTERED, FIXTURE_DECK_TURKISH, PackageFixture,
-    REVIEW_CARD_LEARNED, REVIEW_CARD_NEW_EARLY, REVIEW_CARD_SUSPENDED, RandomFake, SessionScene,
-    card_turkish, note_basic, turkish_export,
-};
 use tauri::http::{Method, Request, StatusCode};
 
 fn state_open(scene: &SessionScene, scripted: bool, backup_every_writes: u32) -> AppState {
@@ -46,7 +46,7 @@ fn state_open(scene: &SessionScene, scripted: bool, backup_every_writes: u32) ->
 /// A fit runner for tests that start no fit.
 fn fit_runner_unused() -> shuhari_app::model_fit_run::ModelFitRunner {
     std::sync::Arc::new(
-        |_| -> Result<shuhari_core::session::SessionFitRun, ErrorReport> {
+        |_| -> Result<akone_core::session::SessionFitRun, ErrorReport> {
             panic!("this test starts no fit")
         },
     )
@@ -120,7 +120,7 @@ fn lapse(lost_ms: i64, regained_ms: Option<i64>) -> FocusLapse {
     }
 }
 
-/// `url`, a media URL in the page's form, as wry hands it to the scheme's handler: on Android and Windows it turns the page's `http://shuharimedia.localhost/` back into the scheme's form.
+/// `url`, a media URL in the page's form, as wry hands it to the scheme's handler: on Android and Windows it turns the page's `http://akonemedia.localhost/` back into the scheme's form.
 fn handed_over(url: &str) -> String {
     url.replacen(MEDIA_BASE_URL, MEDIA_BASE_WEBKIT, 1)
 }
@@ -419,7 +419,7 @@ fn show_answer_then_grade_writes_one_review_with_the_front_end_times_and_the_app
         json["overlays"],
         serde_json::json!([{"what": "card-detail", "opened_ms": 6_700, "on_screen_ms": 6_750, "closed_ms": 6_900}])
     );
-    assert_eq!(json["client"]["name"], "shuhari-app");
+    assert_eq!(json["client"]["name"], "akone-app");
     assert!(
         json.get("scripted").is_none(),
         "a person's review is not marked scripted"
@@ -537,7 +537,7 @@ fn undo_shows_the_previous_card_and_corrects_its_grade() {
         (json["review_event_id"].as_str(), json["grade"].as_u64()),
         (Some(graded.event_id.as_str()), Some(1))
     );
-    assert_eq!(json["client"]["name"], "shuhari-app");
+    assert_eq!(json["client"]["name"], "akone-app");
 }
 
 #[test]
@@ -743,7 +743,7 @@ fn import_runs_again_after_a_failed_one_and_refreshes_the_media_the_scheme_serve
     let scene = SessionScene::new();
     scene.scene.media_put("house.jpg", b"jpeg bytes");
     let state = state_open(&scene, false, BACKUP_EVERY_WRITES);
-    let base = shuhari_core::template::MediaBase::new(MEDIA_BASE_URL).unwrap();
+    let base = akone_core::template::MediaBase::new(MEDIA_BASE_URL).unwrap();
     let get = |state: &AppState| {
         let resolver = state.media_resolver();
         let request = Request::builder()
@@ -821,7 +821,7 @@ fn sounds_come_with_the_urls_the_media_scheme_serves() {
         .uri(handed_over(url))
         .body(Vec::new())
         .unwrap();
-    let base = shuhari_core::template::MediaBase::new(MEDIA_BASE_URL).unwrap();
+    let base = akone_core::template::MediaBase::new(MEDIA_BASE_URL).unwrap();
     let response = media_respond(&state.media_resolver(), &base, &request);
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(response.body().as_slice(), b"mp3 bytes");
@@ -1220,7 +1220,7 @@ fn every_setting_goes_from_the_request_to_the_status() {
         ("refit_after_reviews", serde_json::json!(250)),
     ];
     let names: Vec<&str> = samples.iter().map(|(name, _)| *name).collect();
-    assert_eq!(names, shuhari_core::settings::SETTINGS_NAMES);
+    assert_eq!(names, akone_core::settings::SETTINGS_NAMES);
     let scene = SessionScene::new();
     let state = state_ready(&scene);
     for (name, value) in samples {
@@ -1479,10 +1479,7 @@ fn the_confirmation_setting_crosses_in_the_core_s_words() {
         "randomised",
         "the default"
     );
-    for word in shuhari_core::event::EventLearningConfirm::WORDS
-        .iter()
-        .rev()
-    {
+    for word in akone_core::event::EventLearningConfirm::WORDS.iter().rev() {
         let request: SettingsSetRequest =
             serde_json::from_value(serde_json::json!({ "learning_confirm": word })).unwrap();
         commands::settings_set(&state, request).unwrap_or_else(|error| panic!("{word}: {error:?}"));
@@ -1705,7 +1702,7 @@ fn home_reads_the_indicator_to_start_each_card_while_reviewing_and_home_again_on
             .indicator
             .unwrap()
             .amount_min,
-        Some(shuhari_core::event::EventIndicatorMinimum::Zero)
+        Some(akone_core::event::EventIndicatorMinimum::Zero)
     );
     // Nothing left: the review screen's reading is still the one while reviewing; Home's is the one to start again.
     let ReviewNext::Nothing { indicator, .. } = commands::review_next(&state).unwrap() else {
@@ -1778,7 +1775,7 @@ fn a_card_not_yet_due_is_offered_when_nothing_else_is_and_crosses_with_its_reaso
     let review = review_of(events(&state).last().unwrap());
     assert_eq!(
         review.scheduler.pick_reason,
-        Some(shuhari_core::event::EventSchedulerReason::EarlyUnestimated)
+        Some(akone_core::event::EventSchedulerReason::EarlyUnestimated)
     );
 }
 
@@ -1800,8 +1797,8 @@ fn home_efficiency(
 }
 
 /// A recipe for a table that takes moments to build.
-fn efficiency_recipe_small() -> shuhari_core::efficiency::EfficiencyRecipe {
-    shuhari_core::efficiency::EfficiencyRecipe {
+fn efficiency_recipe_small() -> akone_core::efficiency::EfficiencyRecipe {
+    akone_core::efficiency::EfficiencyRecipe {
         deck_cards: 30,
         deck_days: 20,
         deck_new_per_day: 10,
@@ -2353,7 +2350,7 @@ fn a_deck_import_serves_the_media_of_the_cards_it_adds_at_once() {
     PackageFixture::new(export)
         .with_media("kalem.png", b"png bytes")
         .write(&package);
-    let base = shuhari_core::template::MediaBase::new(MEDIA_BASE_URL).unwrap();
+    let base = akone_core::template::MediaBase::new(MEDIA_BASE_URL).unwrap();
     let get = |state: &AppState| {
         let resolver = state.media_resolver();
         let request = Request::builder()
@@ -2774,7 +2771,7 @@ fn stats_refuse_a_deck_the_collection_lacks_as_the_user_s() {
     assert_eq!(error.code, "deck-unknown");
 }
 
-/// Measures the `stats` answer on a real store: its size as JSON and the time of the command, the first call (which builds the table) and the next, for the collection and its largest deck. `SHUHARI_STATS_MEASURE_DIR=<a scratch copy of a store, without sync.json> cargo test -p shuhari-app --test commands -- --ignored --nocapture stats_measure`. Opening the store may write to the copy (a backup at close), so never point it at the store itself.
+/// Measures the `stats` answer on a real store: its size as JSON and the time of the command, the first call (which builds the table) and the next, for the collection and its largest deck. `SHUHARI_STATS_MEASURE_DIR=<a scratch copy of a store, without sync.json> cargo test -p akone-app --test commands -- --ignored --nocapture stats_measure`. Opening the store may write to the copy (a backup at close), so never point it at the store itself.
 #[test]
 #[ignore = "measures a store it is pointed at"]
 fn stats_measure() {
@@ -2793,7 +2790,7 @@ fn stats_measure() {
         .as_millis() as i64;
     let state = AppState::open(
         &dir,
-        Box::new(shuhari_core::test_support::ClockFake::starting_at(now_ms)),
+        Box::new(akone_core::test_support::ClockFake::starting_at(now_ms)),
         Box::new(RandomFake::new(11)),
         false,
         BACKUP_EVERY_WRITES,

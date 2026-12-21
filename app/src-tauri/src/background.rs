@@ -42,7 +42,7 @@ pub fn priority_lower() {
     if let Err(error) = result {
         let thread = std::thread::current();
         eprintln!(
-            "shuhari: the {} thread could not lower its priority, and runs at normal priority: {error}",
+            "akone: the {} thread could not lower its priority, and runs at normal priority: {error}",
             thread.name().unwrap_or("unnamed")
         );
     }

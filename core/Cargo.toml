@@ -1,13 +1,13 @@
 [package]
-name = "shuhari-core"
+name = "akone-core"
 version = "0.1.0"
 edition = "2024"
-description = "Shuhari's storage, Anki import and (later) memory model; no UI, no wall clock, no fixed paths."
+description = "Akone's storage, Anki import and (later) memory model; no UI, no wall clock, no fixed paths."
 license = "MIT"
 publish = false
 
 [features]
-# Exposes the shared test support (`tests/support`: the synthetic Anki collection builder, fake clock and random source) as `shuhari_core::test_support`, for other crates' tests.
+# Exposes the shared test support (`tests/support`: the synthetic Anki collection builder, fake clock and random source) as `akone_core::test_support`, for other crates' tests.
 test-support = []
 # The device's own calendar for statistics (`stats::StatsCalendarLocal`), by its time zone and daylight-saving rules: chrono's clock, which reads the zone (on Android, from the system's tzdata). Off by default, so the core reads no time zone unless a front end asks for it.
 local-calendar = ["chrono/clock"]

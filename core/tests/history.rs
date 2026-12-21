@@ -1,10 +1,10 @@
 //! The history rule. The Anki-only cases are ported one for one from `research/tests/test_history.py` (the `instances_from_log` tests; its builders are `research/tests/support/logs.py`), so a divergence from the rule the model was validated under fails here.
 
-use shuhari_core::history::{
+use akone_core::history::{
     ANKI_KIND_FILTERED, ANKI_KIND_LEARNING, ANKI_KIND_MANUAL, ANKI_KIND_RELEARNING,
-    ANKI_KIND_RESCHEDULED, ANKI_KIND_REVIEW, Grade, HISTORY_LAPSE_GAP_MIN_MS, HistoryAnkiRow,
-    HistoryCard, HistoryCorrection, HistoryError, HistoryLearning, HistoryPhase, HistoryResponse,
-    HistoryReview, HistoryShuhariReview, HistoryStep,
+    ANKI_KIND_RESCHEDULED, ANKI_KIND_REVIEW, Grade, HISTORY_LAPSE_GAP_MIN_MS, HistoryAkoneReview,
+    HistoryAnkiRow, HistoryCard, HistoryCorrection, HistoryError, HistoryLearning, HistoryPhase,
+    HistoryResponse, HistoryReview, HistoryStep,
 };
 
 const MINUTE_MS: i64 = 60_000;
@@ -55,13 +55,13 @@ fn set_due(time_ms: i64) -> HistoryAnkiRow {
     row(time_ms, ANKI_KIND_MANUAL, 0, 2500)
 }
 
-/// A Shuhari review whose place in the log follows its time.
-fn shuhari(review_id: &str, time_ms: i64, grade: Grade) -> HistoryShuhariReview {
-    shuhari_at(review_id, time_ms, time_ms, grade)
+/// An Akone review whose place in the log follows its time.
+fn akone(review_id: &str, time_ms: i64, grade: Grade) -> HistoryAkoneReview {
+    akone_at(review_id, time_ms, time_ms, grade)
 }
 
-fn shuhari_at(review_id: &str, seq: i64, time_ms: i64, grade: Grade) -> HistoryShuhariReview {
-    HistoryShuhariReview {
+fn akone_at(review_id: &str, seq: i64, time_ms: i64, grade: Grade) -> HistoryAkoneReview {
+    HistoryAkoneReview {
         review_id: review_id.to_string(),
         place: seq,
         time_ms,
@@ -298,16 +298,16 @@ fn rows_after_a_reset_without_a_learning_row_leave_no_current_history() {
     assert_eq!(card.current(), None);
 }
 
-// Shuhari reviews.
+// Akone reviews.
 
 #[test]
-fn the_first_shuhari_review_of_a_card_with_no_history_starts_an_instance() {
+fn the_first_akone_review_of_a_card_with_no_history_starts_an_instance() {
     let card = HistoryCard::from_reviews(
         &[],
         &[
-            shuhari("a", 0, Grade::Again),
-            shuhari("b", MINUTE_MS, Grade::Good),
-            shuhari("c", DAY_MS, Grade::Good),
+            akone("a", 0, Grade::Again),
+            akone("b", MINUTE_MS, Grade::Good),
+            akone("c", DAY_MS, Grade::Good),
         ],
         &[],
     )
@@ -317,10 +317,10 @@ fn the_first_shuhari_review_of_a_card_with_no_history_starts_an_instance() {
 }
 
 #[test]
-fn shuhari_reviews_continue_the_anki_instance() {
+fn akone_reviews_continue_the_anki_instance() {
     let card = HistoryCard::from_reviews(
         &[learn(0), rev(DAY_MS)],
-        &[shuhari("a", 3 * DAY_MS, Grade::Good)],
+        &[akone("a", 3 * DAY_MS, Grade::Good)],
         &[],
     )
     .unwrap();
@@ -328,12 +328,12 @@ fn shuhari_reviews_continue_the_anki_instance() {
 }
 
 #[test]
-fn anki_and_shuhari_reviews_merge_by_time() {
+fn anki_and_akone_reviews_merge_by_time() {
     let card = HistoryCard::from_reviews(
         &[rev(4 * DAY_MS), learn(0), rev(2 * DAY_MS)],
         &[
-            shuhari("b", 3 * DAY_MS, Grade::Hard),
-            shuhari("a", DAY_MS, Grade::Easy),
+            akone("b", 3 * DAY_MS, Grade::Hard),
+            akone("a", DAY_MS, Grade::Easy),
         ],
         &[],
     )
@@ -366,10 +366,10 @@ fn anki_and_shuhari_reviews_merge_by_time() {
 }
 
 #[test]
-fn an_anki_row_and_an_shuhari_review_at_the_same_moment_take_anki_first() {
+fn an_anki_row_and_an_akone_review_at_the_same_moment_take_anki_first() {
     let card = HistoryCard::from_reviews(
         &[learn(0), rev_rated(DAY_MS, 4)],
-        &[shuhari("a", DAY_MS, Grade::Hard)],
+        &[akone("a", DAY_MS, Grade::Hard)],
         &[],
     )
     .unwrap();
@@ -382,10 +382,10 @@ fn an_anki_row_and_an_shuhari_review_at_the_same_moment_take_anki_first() {
 }
 
 #[test]
-fn a_shuhari_review_with_only_pre_learning_anki_rows_starts_an_instance() {
+fn an_akone_review_with_only_pre_learning_anki_rows_starts_an_instance() {
     let card = HistoryCard::from_reviews(
         &[rev(0), rev(DAY_MS)],
-        &[shuhari("a", 3 * DAY_MS, Grade::Good)],
+        &[akone("a", 3 * DAY_MS, Grade::Good)],
         &[],
     )
     .unwrap();
@@ -393,12 +393,12 @@ fn a_shuhari_review_with_only_pre_learning_anki_rows_starts_an_instance() {
 }
 
 #[test]
-fn a_shuhari_review_after_a_reset_starts_a_new_instance() {
+fn an_akone_review_after_a_reset_starts_a_new_instance() {
     let card = HistoryCard::from_reviews(
         &[learn(0), rev(DAY_MS), reset(2 * DAY_MS)],
         &[
-            shuhari("a", 3 * DAY_MS, Grade::Again),
-            shuhari("b", 3 * DAY_MS + MINUTE_MS, Grade::Good),
+            akone("a", 3 * DAY_MS, Grade::Again),
+            akone("b", 3 * DAY_MS + MINUTE_MS, Grade::Good),
         ],
         &[],
     )
@@ -414,11 +414,11 @@ fn a_shuhari_review_after_a_reset_starts_a_new_instance() {
 }
 
 #[test]
-fn an_anki_learning_row_after_an_shuhari_review_continues_the_run() {
-    // Anki logs Learning rows for a card it still thinks is new; the card was learned in Shuhari, so this is not a reset.
+fn an_anki_learning_row_after_an_akone_review_continues_the_run() {
+    // Anki logs Learning rows for a card it still thinks is new; the card was learned in Akone, so this is not a reset.
     let card = HistoryCard::from_reviews(
         &[learn(DAY_MS), learn(DAY_MS + MINUTE_MS), rev(3 * DAY_MS)],
-        &[shuhari("a", 0, Grade::Good)],
+        &[akone("a", 0, Grade::Good)],
         &[],
     )
     .unwrap();
@@ -429,13 +429,10 @@ fn an_anki_learning_row_after_an_shuhari_review_continues_the_run() {
 }
 
 #[test]
-fn an_anki_reset_after_shuhari_reviews_ends_their_instance() {
+fn an_anki_reset_after_akone_reviews_ends_their_instance() {
     let card = HistoryCard::from_reviews(
         &[reset(2 * DAY_MS), learn(3 * DAY_MS)],
-        &[
-            shuhari("a", 0, Grade::Good),
-            shuhari("b", DAY_MS, Grade::Good),
-        ],
+        &[akone("a", 0, Grade::Good), akone("b", DAY_MS, Grade::Good)],
         &[],
     )
     .unwrap();
@@ -446,7 +443,7 @@ fn an_anki_reset_after_shuhari_reviews_ends_their_instance() {
 fn a_stuck_press_counts_as_again() {
     let card = HistoryCard::from_reviews(
         &[learn(0)],
-        &[HistoryShuhariReview {
+        &[HistoryAkoneReview {
             review_id: "a".to_string(),
             place: 0,
             time_ms: DAY_MS,
@@ -483,10 +480,7 @@ fn grades(card: &HistoryCard) -> Vec<Vec<Grade>> {
 
 #[test]
 fn a_correction_replaces_the_grade_and_the_latest_correction_wins() {
-    let reviews = [
-        shuhari("a", 0, Grade::Good),
-        shuhari("b", DAY_MS, Grade::Again),
-    ];
+    let reviews = [akone("a", 0, Grade::Good), akone("b", DAY_MS, Grade::Again)];
     let corrected = |corrections: &[HistoryCorrection]| {
         grades(&HistoryCard::from_reviews(&[], &reviews, corrections).unwrap())
     };
@@ -507,7 +501,7 @@ fn a_correction_replaces_the_grade_and_the_latest_correction_wins() {
 #[test]
 fn the_latest_correction_in_the_log_wins_whatever_the_clock_said() {
     // Corrections carry no time: a clock that stood still or stepped back between them cannot tie or reorder them.
-    let reviews = [shuhari("a", 0, Grade::Good)];
+    let reviews = [akone("a", 0, Grade::Good)];
     let corrections = [
         correction("a", 9, Grade::Easy),
         correction("a", 7, Grade::Hard),
@@ -519,15 +513,15 @@ fn the_latest_correction_in_the_log_wins_whatever_the_clock_said() {
 }
 
 #[test]
-fn shuhari_entries_sharing_a_place_in_the_log_are_refused() {
+fn akone_entries_sharing_a_place_in_the_log_are_refused() {
     // Our writer cannot produce this (`seq` is the log's primary key); a caller passing it has a bug.
     assert!(matches!(
         HistoryCard::from_reviews(
             &[],
-            &[shuhari_at("a", 4, 0, Grade::Good)],
+            &[akone_at("a", 4, 0, Grade::Good)],
             &[correction("a", 4, Grade::Hard)]
         ),
-        Err(HistoryError::ShuhariPlaceDuplicate { place: 4 })
+        Err(HistoryError::AkonePlaceDuplicate { place: 4 })
     ));
 }
 
@@ -535,7 +529,7 @@ fn shuhari_entries_sharing_a_place_in_the_log_are_refused() {
 fn a_correction_can_grade_a_stuck_press() {
     let card = HistoryCard::from_reviews(
         &[],
-        &[HistoryShuhariReview {
+        &[HistoryAkoneReview {
             review_id: "a".to_string(),
             place: 0,
             time_ms: 0,
@@ -553,7 +547,7 @@ fn a_correction_of_an_unknown_review_is_refused() {
     assert_eq!(
         HistoryCard::from_reviews(
             &[],
-            &[shuhari("a", 0, Grade::Good)],
+            &[akone("a", 0, Grade::Good)],
             &[correction("z", 5, Grade::Good)]
         ),
         Err(HistoryError::CorrectionUnknown {
@@ -563,32 +557,29 @@ fn a_correction_of_an_unknown_review_is_refused() {
 }
 
 #[test]
-fn duplicate_shuhari_reviews_are_refused() {
+fn duplicate_akone_reviews_are_refused() {
     assert_eq!(
         HistoryCard::from_reviews(
             &[],
-            &[
-                shuhari("a", 0, Grade::Good),
-                shuhari("a", DAY_MS, Grade::Good)
-            ],
+            &[akone("a", 0, Grade::Good), akone("a", DAY_MS, Grade::Good)],
             &[]
         ),
-        Err(HistoryError::ShuhariDuplicate {
+        Err(HistoryError::AkoneDuplicate {
             review_id: "a".to_string()
         })
     );
 }
 
 #[test]
-fn shuhari_reviews_at_one_moment_are_ordered_by_their_place_in_the_log() {
+fn akone_reviews_at_one_moment_are_ordered_by_their_place_in_the_log() {
     // "b" was written first, though its id sorts after "a"'s.
     let forward = [
-        shuhari_at("b", 1, 0, Grade::Hard),
-        shuhari_at("a", 2, 0, Grade::Easy),
+        akone_at("b", 1, 0, Grade::Hard),
+        akone_at("a", 2, 0, Grade::Easy),
     ];
     let backward = [
-        shuhari_at("a", 2, 0, Grade::Easy),
-        shuhari_at("b", 1, 0, Grade::Hard),
+        akone_at("a", 2, 0, Grade::Easy),
+        akone_at("b", 1, 0, Grade::Hard),
     ];
     for reviews in [forward, backward] {
         assert_eq!(
@@ -599,7 +590,7 @@ fn shuhari_reviews_at_one_moment_are_ordered_by_their_place_in_the_log() {
 }
 
 #[test]
-fn reset_then_shuhari_review_then_anki_learning_row_is_one_new_run() {
+fn reset_then_akone_review_then_anki_learning_row_is_one_new_run() {
     let card = HistoryCard::from_reviews(
         &[
             learn(0),
@@ -608,7 +599,7 @@ fn reset_then_shuhari_review_then_anki_learning_row_is_one_new_run() {
             learn(4 * DAY_MS),
             rev(5 * DAY_MS),
         ],
-        &[shuhari("a", 3 * DAY_MS, Grade::Again)],
+        &[akone("a", 3 * DAY_MS, Grade::Again)],
         &[],
     )
     .unwrap();
@@ -619,12 +610,12 @@ fn reset_then_shuhari_review_then_anki_learning_row_is_one_new_run() {
 }
 
 #[test]
-fn an_anki_forget_after_shuhari_reviews_leaves_the_card_new() {
+fn an_anki_forget_after_akone_reviews_leaves_the_card_new() {
     let card = HistoryCard::from_reviews(
         &[learn(0), reset(3 * DAY_MS)],
         &[
-            shuhari("a", DAY_MS, Grade::Good),
-            shuhari("b", 2 * DAY_MS, Grade::Good),
+            akone("a", DAY_MS, Grade::Good),
+            akone("b", 2 * DAY_MS, Grade::Good),
         ],
         &[],
     )
@@ -728,7 +719,7 @@ fn grades_map_to_fsrs_ratings_and_back() {
 
 #[test]
 fn every_row_has_one_role_and_the_rule_follows_it() {
-    use shuhari_core::history::{HistoryRowRole, history_row_role};
+    use akone_core::history::{HistoryRowRole, history_row_role};
     assert_eq!(history_row_role(&learn(0)), HistoryRowRole::Review);
     assert_eq!(history_row_role(&rev(0)), HistoryRowRole::Review);
     assert_eq!(history_row_role(&relearn(0)), HistoryRowRole::Review);
@@ -738,17 +729,17 @@ fn every_row_has_one_role_and_the_rule_follows_it() {
     assert_eq!(history_row_role(&set_due(0)), HistoryRowRole::Ungraded);
 }
 
-fn guessed(review_id: &str, time_ms: i64, grade: Grade) -> HistoryShuhariReview {
-    HistoryShuhariReview {
+fn guessed(review_id: &str, time_ms: i64, grade: Grade) -> HistoryAkoneReview {
+    HistoryAkoneReview {
         guessed: true,
-        ..shuhari(review_id, time_ms, grade)
+        ..akone(review_id, time_ms, grade)
     }
 }
 
-fn stuck(review_id: &str, time_ms: i64) -> HistoryShuhariReview {
-    HistoryShuhariReview {
+fn stuck(review_id: &str, time_ms: i64) -> HistoryAkoneReview {
+    HistoryAkoneReview {
         response: HistoryResponse::Stuck,
-        ..shuhari(review_id, time_ms, Grade::Again)
+        ..akone(review_id, time_ms, Grade::Again)
     }
 }
 
@@ -769,7 +760,7 @@ fn a_guessed_answer_is_not_recalled_whatever_grade_was_pressed_and_wherever_it_f
         let with = HistoryCard::from_reviews(
             &anki,
             &[
-                shuhari("a", 2 * DAY_MS, Grade::Good),
+                akone("a", 2 * DAY_MS, Grade::Good),
                 guessed("b", 3 * DAY_MS, grade),
             ],
             &[],
@@ -778,8 +769,8 @@ fn a_guessed_answer_is_not_recalled_whatever_grade_was_pressed_and_wherever_it_f
         let failed = HistoryCard::from_reviews(
             &anki,
             &[
-                shuhari("a", 2 * DAY_MS, Grade::Good),
-                shuhari("b", 3 * DAY_MS, Grade::Again),
+                akone("a", 2 * DAY_MS, Grade::Good),
+                akone("b", 3 * DAY_MS, Grade::Again),
             ],
             &[],
         )
@@ -808,7 +799,7 @@ fn a_guessed_answer_is_not_recalled_whatever_grade_was_pressed_and_wherever_it_f
 fn a_correction_setting_the_mark_makes_a_review_a_fail_and_clearing_it_restores_the_pressed_grade()
 {
     let anki = [learn(0)];
-    let reviews = [shuhari_at("b", 1, DAY_MS, Grade::Good)];
+    let reviews = [akone_at("b", 1, DAY_MS, Grade::Good)];
     let last = |corrections: &[HistoryCorrection]| {
         *grades(&HistoryCard::from_reviews(&anki, &reviews, corrections).unwrap())[0]
             .last()
@@ -841,7 +832,7 @@ fn a_correction_setting_the_mark_makes_a_review_a_fail_and_clearing_it_restores_
     // A stuck press is not recalled, marked or not.
     let stuck_marked = HistoryCard::from_reviews(
         &anki,
-        &[HistoryShuhariReview {
+        &[HistoryAkoneReview {
             guessed: true,
             ..stuck("s", DAY_MS)
         }],
@@ -871,8 +862,8 @@ fn a_first_exposure_is_a_runs_first_review_when_it_is_not_a_pass() {
     assert_eq!(card.first_exposures(), 2);
     let passed = anki_only(&[learn(0), rev(DAY_MS)]);
     assert_eq!(passed.first_exposures(), 0);
-    let shuhari_run = HistoryCard::from_reviews(&[], &[stuck("a", 0)], &[]).unwrap();
-    assert_eq!(shuhari_run.first_exposures(), 1);
+    let akone_run = HistoryCard::from_reviews(&[], &[stuck("a", 0)], &[]).unwrap();
+    assert_eq!(akone_run.first_exposures(), 1);
 }
 
 #[test]
@@ -895,17 +886,17 @@ fn an_anki_lapse_is_an_again_on_a_review_row_as_anki_counts_it() {
 }
 
 #[test]
-fn a_shuhari_lapse_is_a_failure_hours_after_the_last_review_of_a_run_that_has_been_recalled() {
+fn an_akone_lapse_is_a_failure_hours_after_the_last_review_of_a_run_that_has_been_recalled() {
     let hours = |h: i64| h * HOUR_MS;
     let gap = HISTORY_LAPSE_GAP_MIN_MS;
     assert_eq!(gap, hours(4));
-    let lapses = |reviews: &[HistoryShuhariReview]| {
+    let lapses = |reviews: &[HistoryAkoneReview]| {
         HistoryCard::from_reviews(&[], reviews, &[])
             .unwrap()
             .lapses()
     };
     // A first recall ten minutes before "a": "a" is its confirmation, so the card is past its first day.
-    let first = shuhari("p", -10 * MINUTE_MS, Grade::Good);
+    let first = akone("p", -10 * MINUTE_MS, Grade::Good);
     // Failures before the first successful recall are learning, however far apart.
     assert_eq!(
         lapses(&[stuck("a", 0), stuck("b", MINUTE_MS), stuck("c", DAY_MS)]),
@@ -914,8 +905,8 @@ fn a_shuhari_lapse_is_a_failure_hours_after_the_last_review_of_a_run_that_has_be
     // So is a failed confirmation, however late it comes.
     assert_eq!(
         lapses(&[
-            shuhari("a", 0, Grade::Good),
-            shuhari("b", 2 * DAY_MS, Grade::Again)
+            akone("a", 0, Grade::Good),
+            akone("b", 2 * DAY_MS, Grade::Again)
         ]),
         0
     );
@@ -923,16 +914,16 @@ fn a_shuhari_lapse_is_a_failure_hours_after_the_last_review_of_a_run_that_has_be
     assert_eq!(
         lapses(&[
             first.clone(),
-            shuhari("a", 0, Grade::Good),
-            shuhari("b", gap - 1, Grade::Again)
+            akone("a", 0, Grade::Good),
+            akone("b", gap - 1, Grade::Again)
         ]),
         0
     );
     assert_eq!(
         lapses(&[
             first.clone(),
-            shuhari("a", 0, Grade::Good),
-            shuhari("b", gap, Grade::Again)
+            akone("a", 0, Grade::Good),
+            akone("b", gap, Grade::Again)
         ]),
         1
     );
@@ -940,14 +931,14 @@ fn a_shuhari_lapse_is_a_failure_hours_after_the_last_review_of_a_run_that_has_be
     assert_eq!(
         lapses(&[
             first.clone(),
-            shuhari("a", 0, Grade::Good),
+            akone("a", 0, Grade::Good),
             stuck("b", DAY_MS),
             guessed("c", DAY_MS + MINUTE_MS, Grade::Good),
             guessed("d", 3 * DAY_MS, Grade::Easy),
         ]),
         2
     );
-    // An Anki run continued in Shuhari: its Anki passes count as recalls.
+    // An Anki run continued in Akone: its Anki passes count as recalls.
     let card = HistoryCard::from_reviews(&[learn(0), rev(DAY_MS)], &[stuck("a", 10 * DAY_MS)], &[])
         .unwrap();
     assert_eq!(card.lapses(), 1);
@@ -955,22 +946,22 @@ fn a_shuhari_lapse_is_a_failure_hours_after_the_last_review_of_a_run_that_has_be
 
 #[test]
 fn a_failure_since_a_lapse_is_the_latest_until_the_card_is_recalled() {
-    use shuhari_core::history::HistoryFailure;
+    use akone_core::history::HistoryFailure;
     let gap = HISTORY_LAPSE_GAP_MIN_MS;
     let failure = |anki: &[HistoryAnkiRow],
-                   reviews: &[HistoryShuhariReview],
+                   reviews: &[HistoryAkoneReview],
                    corrections: &[HistoryCorrection]| {
         HistoryCard::from_reviews(anki, reviews, corrections)
             .unwrap()
             .failure_since_lapse()
     };
     // A first recall ten minutes before "a": "a" is its confirmation, so the card is past its first day and can lapse.
-    let first = shuhari("p", -10 * MINUTE_MS, Grade::Good);
-    let lapse = shuhari_at("b", 7, gap, Grade::Again);
+    let first = akone("p", -10 * MINUTE_MS, Grade::Good);
+    let lapse = akone_at("b", 7, gap, Grade::Again);
     assert_eq!(
         failure(
             &[],
-            &[first.clone(), shuhari("a", 0, Grade::Good), lapse.clone()],
+            &[first.clone(), akone("a", 0, Grade::Good), lapse.clone()],
             &[]
         ),
         Some(HistoryFailure {
@@ -979,13 +970,13 @@ fn a_failure_since_a_lapse_is_the_latest_until_the_card_is_recalled() {
         })
     );
     // Failed again soon after (no lapse of its own, being within the gap): still not recalled since the lapse, so the latest failure.
-    let again = shuhari_at("c", 8, gap + 10 * MINUTE_MS, Grade::Again);
+    let again = akone_at("c", 8, gap + 10 * MINUTE_MS, Grade::Again);
     assert_eq!(
         failure(
             &[],
             &[
                 first.clone(),
-                shuhari("a", 0, Grade::Good),
+                akone("a", 0, Grade::Good),
                 lapse.clone(),
                 again.clone()
             ],
@@ -1002,7 +993,7 @@ fn a_failure_since_a_lapse_is_the_latest_until_the_card_is_recalled() {
             &[],
             &[
                 first.clone(),
-                shuhari("a", 0, Grade::Good),
+                akone("a", 0, Grade::Good),
                 lapse.clone(),
                 stuck_again
             ],
@@ -1011,13 +1002,13 @@ fn a_failure_since_a_lapse_is_the_latest_until_the_card_is_recalled() {
         .is_some()
     );
     // Over at the first recall; a failure soon after that is no lapse, so nothing is pending.
-    let recalled = shuhari_at("c", 8, gap + 10 * MINUTE_MS, Grade::Good);
+    let recalled = akone_at("c", 8, gap + 10 * MINUTE_MS, Grade::Good);
     assert_eq!(
         failure(
             &[],
             &[
                 first.clone(),
-                shuhari("a", 0, Grade::Good),
+                akone("a", 0, Grade::Good),
                 lapse.clone(),
                 recalled.clone()
             ],
@@ -1030,10 +1021,10 @@ fn a_failure_since_a_lapse_is_the_latest_until_the_card_is_recalled() {
             &[],
             &[
                 first.clone(),
-                shuhari("a", 0, Grade::Good),
+                akone("a", 0, Grade::Good),
                 lapse.clone(),
                 recalled,
-                shuhari_at("d", 9, gap + 20 * MINUTE_MS, Grade::Again)
+                akone_at("d", 9, gap + 20 * MINUTE_MS, Grade::Again)
             ],
             &[]
         ),
@@ -1045,14 +1036,14 @@ fn a_failure_since_a_lapse_is_the_latest_until_the_card_is_recalled() {
             &[],
             &[
                 first.clone(),
-                shuhari("a", 0, Grade::Good),
-                shuhari_at("b", 7, MINUTE_MS, Grade::Again)
+                akone("a", 0, Grade::Good),
+                akone_at("b", 7, MINUTE_MS, Grade::Again)
             ],
             &[]
         ),
         None
     );
-    // An Anki review after it ends it too; an Anki lapse is not one Shuhari returns.
+    // An Anki review after it ends it too; an Anki lapse is not one Akone returns.
     assert_eq!(
         failure(&[learn(0), rev(2 * gap)], std::slice::from_ref(&lapse), &[]),
         None
@@ -1070,7 +1061,7 @@ fn a_failure_since_a_lapse_is_the_latest_until_the_card_is_recalled() {
     // A first exposure, failures before the first recall, and a failed confirmation are no lapse.
     assert_eq!(failure(&[], &[stuck("a", 0)], &[]), None);
     assert_eq!(
-        failure(&[], &[shuhari("a", 0, Grade::Good), lapse.clone()], &[]),
+        failure(&[], &[akone("a", 0, Grade::Good), lapse.clone()], &[]),
         None
     );
     assert_eq!(
@@ -1083,7 +1074,7 @@ fn a_failure_since_a_lapse_is_the_latest_until_the_card_is_recalled() {
             &[],
             &[
                 first.clone(),
-                shuhari("a", 0, Grade::Good),
+                akone("a", 0, Grade::Good),
                 guessed("b", gap, Grade::Good)
             ],
             &[]
@@ -1104,7 +1095,7 @@ fn a_failure_since_a_lapse_is_the_latest_until_the_card_is_recalled() {
             &[],
             &[
                 first.clone(),
-                shuhari("a", 0, Grade::Good),
+                akone("a", 0, Grade::Good),
                 lapse.clone(),
                 again.clone()
             ],
@@ -1118,8 +1109,8 @@ fn a_failure_since_a_lapse_is_the_latest_until_the_card_is_recalled() {
             &[],
             &[
                 first.clone(),
-                shuhari("a", 0, Grade::Good),
-                shuhari_at("b", 7, gap, Grade::Good)
+                akone("a", 0, Grade::Good),
+                akone_at("b", 7, gap, Grade::Good)
             ],
             &[correction(Grade::Again)]
         ),
@@ -1138,31 +1129,31 @@ fn a_failure_since_a_lapse_is_the_latest_until_the_card_is_recalled() {
     assert_eq!(
         failure(
             &[],
-            &[first.clone(), shuhari("a", 0, Grade::Good), lapse],
+            &[first.clone(), akone("a", 0, Grade::Good), lapse],
             &[unrecalled]
         ),
         None
     );
 }
 
-fn learning(anki: &[HistoryAnkiRow], reviews: &[HistoryShuhariReview]) -> Option<HistoryLearning> {
+fn learning(anki: &[HistoryAnkiRow], reviews: &[HistoryAkoneReview]) -> Option<HistoryLearning> {
     HistoryCard::from_reviews(anki, reviews, &[])
         .unwrap()
         .learning()
 }
 
 #[test]
-fn a_first_day_in_shuhari_runs_unrecalled_then_confirming_then_held_then_done() {
+fn a_first_day_in_akone_runs_unrecalled_then_confirming_then_held_then_done() {
     use HistoryLearning::{Confirming, Held, Unrecalled};
     assert_eq!(learning(&[], &[]), None, "a new card has no run");
     // Shown and failed, failed again: still unrecalled.
     assert_eq!(learning(&[], &[stuck("a", 0)]), Some(Unrecalled));
     assert_eq!(
-        learning(&[], &[stuck("a", 0), shuhari("b", MINUTE_MS, Grade::Again)]),
+        learning(&[], &[stuck("a", 0), akone("b", MINUTE_MS, Grade::Again)]),
         Some(Unrecalled)
     );
     // The first successful recall starts the confirmation, timed from that recall.
-    let recalled = [stuck("a", 0), shuhari("b", MINUTE_MS, Grade::Hard)];
+    let recalled = [stuck("a", 0), akone("b", MINUTE_MS, Grade::Hard)];
     assert_eq!(
         learning(&[], &recalled),
         Some(Confirming {
@@ -1171,14 +1162,14 @@ fn a_first_day_in_shuhari_runs_unrecalled_then_confirming_then_held_then_done() 
     );
     // Passed on its very first showing: straight to the confirmation.
     assert_eq!(
-        learning(&[], &[shuhari("a", 0, Grade::Easy)]),
+        learning(&[], &[akone("a", 0, Grade::Easy)]),
         Some(Confirming { recalled_ms: 0 })
     );
     // A passed confirmation holds the card, timed from the confirmation.
     let confirmed = [
         stuck("a", 0),
-        shuhari("b", MINUTE_MS, Grade::Good),
-        shuhari("c", 11 * MINUTE_MS, Grade::Good),
+        akone("b", MINUTE_MS, Grade::Good),
+        akone("c", 11 * MINUTE_MS, Grade::Good),
     ];
     assert_eq!(
         learning(&[], &confirmed),
@@ -1189,12 +1180,12 @@ fn a_first_day_in_shuhari_runs_unrecalled_then_confirming_then_held_then_done() 
     // A failed confirmation goes back to the start, and the next recall starts a new confirmation.
     let failed = [
         stuck("a", 0),
-        shuhari("b", MINUTE_MS, Grade::Good),
-        shuhari("c", 11 * MINUTE_MS, Grade::Again),
+        akone("b", MINUTE_MS, Grade::Good),
+        akone("c", 11 * MINUTE_MS, Grade::Again),
     ];
     assert_eq!(learning(&[], &failed), Some(Unrecalled));
     let mut again = failed.to_vec();
-    again.push(shuhari("d", 12 * MINUTE_MS, Grade::Good));
+    again.push(akone("d", 12 * MINUTE_MS, Grade::Good));
     assert_eq!(
         learning(&[], &again),
         Some(Confirming {
@@ -1204,12 +1195,12 @@ fn a_first_day_in_shuhari_runs_unrecalled_then_confirming_then_held_then_done() 
     // Any review after the confirmation ends the first day, a failure too.
     for grade in [Grade::Again, Grade::Good] {
         let mut later = confirmed.to_vec();
-        later.push(shuhari("d", 2 * DAY_MS, grade));
+        later.push(akone("d", 2 * DAY_MS, grade));
         assert_eq!(learning(&[], &later), None, "{grade:?}");
     }
     // A reset closes the run: no first day to be in.
     assert_eq!(learning(&[learn(0), reset(DAY_MS)], &[]), None);
-    // After a reset, the next Shuhari review starts a new first day.
+    // After a reset, the next Akone review starts a new first day.
     assert_eq!(
         learning(
             &[learn(0), rev(DAY_MS), reset(2 * DAY_MS)],
@@ -1231,7 +1222,7 @@ fn a_guess_or_a_stuck_press_is_no_recall_in_a_first_day() {
         learning(
             &[],
             &[
-                shuhari("a", 0, Grade::Good),
+                akone("a", 0, Grade::Good),
                 guessed("b", 10 * MINUTE_MS, Grade::Easy)
             ]
         ),
@@ -1240,7 +1231,7 @@ fn a_guess_or_a_stuck_press_is_no_recall_in_a_first_day() {
     assert_eq!(
         learning(
             &[],
-            &[shuhari("a", 0, Grade::Good), stuck("b", 10 * MINUTE_MS)]
+            &[akone("a", 0, Grade::Good), stuck("b", 10 * MINUTE_MS)]
         ),
         Some(Unrecalled)
     );
@@ -1295,27 +1286,26 @@ fn an_anki_run_is_past_its_first_day_after_a_review_row_or_a_pass_hours_after_th
         learning(&[fail_learning(0), cram(MINUTE_MS)], &[]),
         Some(Unrecalled)
     );
-    // Continued in Shuhari: its reviews take the steps from there; a recall days later ends the first day.
+    // Continued in Akone: its reviews take the steps from there; a recall days later ends the first day.
     assert_eq!(
-        learning(&[learn(0)], &[shuhari("a", 10 * MINUTE_MS, Grade::Good)]),
+        learning(&[learn(0)], &[akone("a", 10 * MINUTE_MS, Grade::Good)]),
         Some(Held {
             confirmed_ms: 10 * MINUTE_MS
         })
     );
     assert_eq!(
-        learning(&[fail_learning(0)], &[shuhari("a", MINUTE_MS, Grade::Good)]),
+        learning(&[fail_learning(0)], &[akone("a", MINUTE_MS, Grade::Good)]),
         Some(Confirming {
             recalled_ms: MINUTE_MS
         })
     );
     assert_eq!(
-        learning(&[learn(0)], &[shuhari("a", 3 * DAY_MS, Grade::Good)]),
+        learning(&[learn(0)], &[akone("a", 3 * DAY_MS, Grade::Good)]),
         None
     );
     // A failure while Anki's run is still learning is learning too: no lapse, nothing returning.
-    let card =
-        HistoryCard::from_reviews(&[learn(0)], &[shuhari("a", 3 * DAY_MS, Grade::Again)], &[])
-            .unwrap();
+    let card = HistoryCard::from_reviews(&[learn(0)], &[akone("a", 3 * DAY_MS, Grade::Again)], &[])
+        .unwrap();
     assert_eq!(
         (card.learning(), card.lapses(), card.failure_since_lapse()),
         (Some(Unrecalled), 0, None)
@@ -1323,7 +1313,7 @@ fn an_anki_run_is_past_its_first_day_after_a_review_row_or_a_pass_hours_after_th
     // A graduated card's failure is a lapse, as before.
     let card = HistoryCard::from_reviews(
         &[learn(0), rev(DAY_MS)],
-        &[shuhari("a", 10 * DAY_MS, Grade::Again)],
+        &[akone("a", 10 * DAY_MS, Grade::Again)],
         &[],
     )
     .unwrap();
@@ -1339,8 +1329,8 @@ fn a_recall_hours_after_the_review_before_it_ends_the_first_day_with_no_hold() {
         learning(
             &[],
             &[
-                shuhari("a", 0, Grade::Good),
-                shuhari("b", 3 * DAY_MS, Grade::Good)
+                akone("a", 0, Grade::Good),
+                akone("b", 3 * DAY_MS, Grade::Good)
             ]
         ),
         None
@@ -1350,8 +1340,8 @@ fn a_recall_hours_after_the_review_before_it_ends_the_first_day_with_no_hold() {
         learning(
             &[],
             &[
-                shuhari("a", 0, Grade::Good),
-                shuhari("b", 20 * MINUTE_MS, Grade::Good)
+                akone("a", 0, Grade::Good),
+                akone("b", 20 * MINUTE_MS, Grade::Good)
             ]
         ),
         Some(Held {
@@ -1360,20 +1350,17 @@ fn a_recall_hours_after_the_review_before_it_ends_the_first_day_with_no_hold() {
     );
     // A first recall hours after a failure ends it too; just under the gap it does not.
     assert_eq!(
-        learning(&[], &[stuck("a", 0), shuhari("b", gap, Grade::Good)]),
+        learning(&[], &[stuck("a", 0), akone("b", gap, Grade::Good)]),
         None
     );
     assert!(matches!(
-        learning(&[], &[stuck("a", 0), shuhari("b", gap - 1, Grade::Good)]),
+        learning(&[], &[stuck("a", 0), akone("b", gap - 1, Grade::Good)]),
         Some(HistoryLearning::Confirming { .. })
     ));
     // A failure at that gap is still learning: back to unrecalled, no lapse.
     let card = HistoryCard::from_reviews(
         &[],
-        &[
-            shuhari("a", 0, Grade::Good),
-            shuhari("b", gap, Grade::Again),
-        ],
+        &[akone("a", 0, Grade::Good), akone("b", gap, Grade::Again)],
         &[],
     )
     .unwrap();
@@ -1386,9 +1373,9 @@ fn a_recall_hours_after_the_review_before_it_ends_the_first_day_with_no_hold() {
 fn a_correction_re_derives_the_first_day_from_the_start() {
     // A pass, its confirmation, and a follow-up thirteen hours later.
     let reviews = [
-        shuhari("a", 0, Grade::Good),
-        shuhari("b", 10 * MINUTE_MS, Grade::Good),
-        shuhari("c", 13 * HOUR_MS, Grade::Good),
+        akone("a", 0, Grade::Good),
+        akone("b", 10 * MINUTE_MS, Grade::Good),
+        akone("c", 13 * HOUR_MS, Grade::Good),
     ];
     let card = HistoryCard::from_reviews(&[], &reviews, &[]).unwrap();
     assert_eq!((card.learning(), card.lapses()), (None, 0));
@@ -1400,9 +1387,9 @@ fn a_correction_re_derives_the_first_day_from_the_start() {
     let failed = HistoryCard::from_reviews(
         &[],
         &[
-            shuhari("a", 0, Grade::Good),
-            shuhari("b", 10 * MINUTE_MS, Grade::Good),
-            shuhari("c", 13 * HOUR_MS, Grade::Again),
+            akone("a", 0, Grade::Good),
+            akone("b", 10 * MINUTE_MS, Grade::Good),
+            akone("c", 13 * HOUR_MS, Grade::Again),
         ],
         &[],
     )
@@ -1436,31 +1423,31 @@ fn an_anki_learning_row_that_graduated_the_card_ends_its_first_day() {
 
 // The first day as a window of the merge order (`HistoryInstance::first_day`).
 
-fn first_day(card: &HistoryCard, instance: usize) -> shuhari_core::history::HistoryFirstDay {
+fn first_day(card: &HistoryCard, instance: usize) -> akone_core::history::HistoryFirstDay {
     card.instances()[instance].first_day().unwrap()
 }
 
 #[test]
-fn a_shuhari_first_day_runs_through_its_follow_up() {
-    use shuhari_core::history::{HistoryFirstDayEnd, HistoryKey};
+fn an_akone_first_day_runs_through_its_follow_up() {
+    use akone_core::history::{HistoryFirstDayEnd, HistoryKey};
     let reviews = [
-        shuhari("a", MINUTE_MS, Grade::Again),
-        shuhari("b", 2 * MINUTE_MS, Grade::Good),
-        shuhari("c", 12 * MINUTE_MS, Grade::Good),
-        shuhari("d", 13 * HOUR_MS, Grade::Good),
-        shuhari("e", 3 * DAY_MS, Grade::Good),
+        akone("a", MINUTE_MS, Grade::Again),
+        akone("b", 2 * MINUTE_MS, Grade::Good),
+        akone("c", 12 * MINUTE_MS, Grade::Good),
+        akone("d", 13 * HOUR_MS, Grade::Good),
+        akone("e", 3 * DAY_MS, Grade::Good),
     ];
     let card = HistoryCard::from_reviews(&[], &reviews, &[]).unwrap();
     let window = first_day(&card, 0);
-    assert_eq!(window.first, HistoryKey::shuhari(MINUTE_MS, MINUTE_MS));
+    assert_eq!(window.first, HistoryKey::akone(MINUTE_MS, MINUTE_MS));
     assert_eq!(
         window.end,
         HistoryFirstDayEnd::Ended {
-            last: HistoryKey::shuhari(13 * HOUR_MS, 13 * HOUR_MS)
+            last: HistoryKey::akone(13 * HOUR_MS, 13 * HOUR_MS)
         }
     );
-    assert!(window.holds(HistoryKey::shuhari(13 * HOUR_MS, 13 * HOUR_MS)));
-    assert!(!window.holds(HistoryKey::shuhari(3 * DAY_MS, 3 * DAY_MS)));
+    assert!(window.holds(HistoryKey::akone(13 * HOUR_MS, 13 * HOUR_MS)));
+    assert!(!window.holds(HistoryKey::akone(3 * DAY_MS, 3 * DAY_MS)));
     // Until the follow-up, it is still going on.
     let card = HistoryCard::from_reviews(&[], &reviews[..3], &[]).unwrap();
     assert_eq!(first_day(&card, 0).end, HistoryFirstDayEnd::Going);
@@ -1468,7 +1455,7 @@ fn a_shuhari_first_day_runs_through_its_follow_up() {
 
 #[test]
 fn an_anki_first_day_ends_at_graduation_and_a_reset_cuts_one_going_on() {
-    use shuhari_core::history::{HistoryFirstDayEnd, HistoryKey};
+    use akone_core::history::{HistoryFirstDayEnd, HistoryKey};
     let mut graduate = learn(2 * MINUTE_MS);
     graduate.ivl = 1;
     let card = anki_only(&[learn(MINUTE_MS), graduate, rev(DAY_MS)]);
@@ -1482,7 +1469,7 @@ fn an_anki_first_day_ends_at_graduation_and_a_reset_cuts_one_going_on() {
     assert_eq!(first_day(&card, 0).end, HistoryFirstDayEnd::Cut);
     assert!(!first_day(&card, 0).holds(HistoryKey::anki(MINUTE_MS)));
     // A made-up run has none.
-    let made_up = shuhari_core::history::HistoryInstance::new(HistoryReview {
+    let made_up = akone_core::history::HistoryInstance::new(HistoryReview {
         time_ms: 0,
         grade: Grade::Good,
     });
@@ -1492,7 +1479,7 @@ fn an_anki_first_day_ends_at_graduation_and_a_reset_cuts_one_going_on() {
 /// Over random histories of both sources, the windows say exactly what replaying the rule on every prefix says (the study's method): an entry the history takes in is of its run's first day when it opens the run or the run was in its first day before it; a run closed while it was in its first day is cut.
 #[test]
 fn first_day_windows_agree_with_replaying_every_prefix() {
-    use shuhari_core::history::{HistoryFirstDayEnd, HistoryKey};
+    use akone_core::history::{HistoryFirstDayEnd, HistoryKey};
     let mut state: u64 = 0x9e37_79b9_7f4a_7c15;
     let mut next = move |n: u64| {
         state ^= state >> 12;
@@ -1513,7 +1500,7 @@ fn first_day_windows_agree_with_replaying_every_prefix() {
             };
             let grade = [Grade::Again, Grade::Hard, Grade::Good, Grade::Easy][next(4) as usize];
             match next(9) {
-                0..=3 => reviews.push(shuhari(&format!("r{case}-{step}"), time_ms, grade)),
+                0..=3 => reviews.push(akone(&format!("r{case}-{step}"), time_ms, grade)),
                 4 | 5 => {
                     let mut row = learn(time_ms);
                     row.ease = i64::from(grade.rating());
@@ -1535,13 +1522,13 @@ fn first_day_windows_agree_with_replaying_every_prefix() {
         let mut keys: Vec<(
             HistoryKey,
             Option<HistoryAnkiRow>,
-            Option<HistoryShuhariReview>,
+            Option<HistoryAkoneReview>,
         )> = rows
             .iter()
             .map(|row| (HistoryKey::anki(row.time_ms), Some(*row), None))
             .chain(reviews.iter().map(|review| {
                 (
-                    HistoryKey::shuhari(review.time_ms, review.place),
+                    HistoryKey::akone(review.time_ms, review.place),
                     None,
                     Some(review.clone()),
                 )
@@ -1595,8 +1582,8 @@ fn first_day_windows_agree_with_replaying_every_prefix() {
     }
 }
 
-fn steps_review(place: i64, time_ms: i64, grade: Grade) -> HistoryShuhariReview {
-    HistoryShuhariReview {
+fn steps_review(place: i64, time_ms: i64, grade: Grade) -> HistoryAkoneReview {
+    HistoryAkoneReview {
         review_id: format!("r{place}"),
         place,
         time_ms,
@@ -1605,9 +1592,9 @@ fn steps_review(place: i64, time_ms: i64, grade: Grade) -> HistoryShuhariReview 
     }
 }
 
-/// Each Shuhari review's phase and the review before it in its run, as the history has them: the first day's steps, the follow-up that ends it, a review proper, a lapse, a failure after it and the recall that ends its return, a review proper again; and after an Anki reset, a run opened afresh.
+/// Each Akone review's phase and the review before it in its run, as the history has them: the first day's steps, the follow-up that ends it, a review proper, a lapse, a failure after it and the recall that ends its return, a review proper again; and after an Anki reset, a run opened afresh.
 #[test]
-fn the_history_gives_each_shuhari_review_its_phase_and_the_review_before_it_in_its_run() {
+fn the_history_gives_each_akone_review_its_phase_and_the_review_before_it_in_its_run() {
     let t0 = 1_800_000_000_000;
     let reviews = [
         steps_review(1, t0, Grade::Good),
@@ -1620,7 +1607,7 @@ fn the_history_gives_each_shuhari_review_its_phase_and_the_review_before_it_in_i
         steps_review(8, t0 + 45 * DAY_MS, Grade::Good),
     ];
     let history = HistoryCard::from_reviews(&[], &reviews, &[]).unwrap();
-    let steps: Vec<(i64, HistoryPhase, Option<i64>)> = shuhari_steps(&history)
+    let steps: Vec<(i64, HistoryPhase, Option<i64>)> = akone_steps(&history)
         .iter()
         .map(|step| (step.place.unwrap(), step.phase, step.previous_ms))
         .collect();
@@ -1648,19 +1635,19 @@ fn the_history_gives_each_shuhari_review_its_phase_and_the_review_before_it_in_i
         row(t0 - 80 * DAY_MS, 4, 0, 0),
     ];
     let reset = HistoryCard::from_reviews(&anki, &reviews[..1], &[]).unwrap();
-    assert_eq!(shuhari_steps(&reset)[0].phase, HistoryPhase::FirstDay);
-    assert_eq!(shuhari_steps(&reset)[0].previous_ms, None);
+    assert_eq!(akone_steps(&reset)[0].phase, HistoryPhase::FirstDay);
+    assert_eq!(akone_steps(&reset)[0].previous_ms, None);
     // Without the reset, the same review continues the Anki run, 90 days after its last review.
     let continued = HistoryCard::from_reviews(&anki[..2], &reviews[..1], &[]).unwrap();
-    assert_eq!(shuhari_steps(&continued)[0].phase, HistoryPhase::Review);
+    assert_eq!(akone_steps(&continued)[0].phase, HistoryPhase::Review);
     assert_eq!(
-        shuhari_steps(&continued)[0].previous_ms,
+        akone_steps(&continued)[0].previous_ms,
         Some(t0 - 90 * DAY_MS)
     );
 }
 
-/// The steps of a card's Shuhari reviews.
-fn shuhari_steps(card: &HistoryCard) -> Vec<HistoryStep> {
+/// The steps of a card's Akone reviews.
+fn akone_steps(card: &HistoryCard) -> Vec<HistoryStep> {
     card.steps()
         .iter()
         .filter(|step| step.place.is_some())
@@ -1668,7 +1655,7 @@ fn shuhari_steps(card: &HistoryCard) -> Vec<HistoryStep> {
         .collect()
 }
 
-/// Every review taken in has a step, Anki rows and Shuhari reviews alike, in merge order: its run and index there, where the card stood before it and after it (in its first day until the review that ends it, returning from a Shuhari lapse until the recall that ends that, a review proper otherwise), and the review before it in its run. An Anki graduation ends the first day at once; an Anki row ends a lapse return; a Learning row after a run opens another, with no review before it in its run; the last step's phase after is where the card stands now.
+/// Every review taken in has a step, Anki rows and Akone reviews alike, in merge order: its run and index there, where the card stood before it and after it (in its first day until the review that ends it, returning from an Akone lapse until the recall that ends that, a review proper otherwise), and the review before it in its run. An Anki graduation ends the first day at once; an Anki row ends a lapse return; a Learning row after a run opens another, with no review before it in its run; the last step's phase after is where the card stands now.
 #[test]
 fn every_review_taken_in_has_a_step_with_where_the_card_stood_before_and_after() {
     use HistoryPhase::{FirstDay, LapseReturn, Review};
@@ -1679,14 +1666,14 @@ fn every_review_taken_in_has_a_step_with_where_the_card_stood_before_and_after()
             rev(3 * DAY_MS),
             rev(30 * DAY_MS),
             rev(60 * DAY_MS + 30 * MINUTE_MS),
-            // A due date set by hand, so that the Learning row after it, not after a Shuhari review, opens a run.
+            // A due date set by hand, so that the Learning row after it, not after an Akone review, opens a run.
             set_due(80 * DAY_MS),
             learn(90 * DAY_MS),
         ],
         &[
-            shuhari("lapse", 60 * DAY_MS, Grade::Again),
-            shuhari("again", 60 * DAY_MS + 10 * MINUTE_MS, Grade::Again),
-            shuhari("back", 70 * DAY_MS, Grade::Good),
+            akone("lapse", 60 * DAY_MS, Grade::Again),
+            akone("again", 60 * DAY_MS + 10 * MINUTE_MS, Grade::Again),
+            akone("back", 70 * DAY_MS, Grade::Good),
         ],
         &[],
     )

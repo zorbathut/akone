@@ -4,10 +4,10 @@ from collections.abc import Mapping, Sequence
 
 import numpy as np
 
-from shuhari_research.backtest import CONDITIONS, FsrsRunner, instance_gaps, instances_from_logs, items_build, stream_times, targets_table
-from shuhari_research.baseline import moving_average
-from shuhari_research.history import Review, builder_view
-from shuhari_research.metrics import log_loss
+from akone_research.backtest import CONDITIONS, FsrsRunner, instance_gaps, instances_from_logs, items_build, stream_times, targets_table
+from akone_research.baseline import moving_average
+from akone_research.history import Review, builder_view
+from akone_research.metrics import log_loss
 
 # srs-benchmark drops every review past this position in its card (twice its default max_seq_len of 64).
 BENCHMARK_MAX_REVIEWS_PER_CARD = 128

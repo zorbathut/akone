@@ -17,7 +17,7 @@ type SchemasFile = { error: object; responses: Record<string, object> };
  */
 function ipcValidators(): Plugin {
   return {
-    name: "shuhari-ipc-validators",
+    name: "akone-ipc-validators",
     resolveId(id) {
       return id === VALIDATORS_ID ? VALIDATORS_RESOLVED : undefined;
     },

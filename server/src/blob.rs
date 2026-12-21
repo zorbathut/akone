@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use shuhari_sync::crypt::blob_id_valid;
+use akone_sync::crypt::blob_id_valid;
 
 use crate::{ServerError, ServerPaths, io_error};
 

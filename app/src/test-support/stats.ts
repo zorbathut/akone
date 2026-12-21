@@ -25,7 +25,7 @@ function windowOf(span: StatsSpan): StatsWindow {
 
 function retentionOf(span: StatsSpan): StatsRetentionWindow {
   const none = { passed: 0, failed: 0 };
-  return { span, anki: { young: none, mature: none }, shuhari: { young: none, mature: none }, predicted_reviews: 0, predicted_sum: 0 };
+  return { span, anki: { young: none, mature: none }, akone: { young: none, mature: none }, predicted_reviews: 0, predicted_sum: 0 };
 }
 
 const back = (days: number): StatsSpan => ({ first: STATS_TODAY - days + 1, end: STATS_TODAY + 1 });

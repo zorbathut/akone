@@ -1,7 +1,7 @@
 //! Where the app keeps its data. A development build never touches the real data directory: it refuses to start unless `SHUHARI_DATA_DIR` names one, and refuses one that is the real directory under another name. A release build uses `SHUHARI_DATA_DIR` if it is set and otherwise the real directory, where the store creates itself by its own rules on first start:
 //!
 //! - On Linux (and any Unix but Android) the XDG data directory, `$XDG_DATA_HOME/shuhari` (by default `~/.local/share/shuhari`).
-//! - On Windows `<Local AppData>\shuhari-store`, the folder found by asking the system for the user's Local AppData (`win32::known_folder`), not by `%LOCALAPPDATA%`. Not `%LOCALAPPDATA%\Shuhari`, which is where the per-user installer puts the app itself (and where its updates and uninstaller work), nor Tauri's app data folder named by the identifier, which the uninstaller offers to delete; and not under the roaming `%APPDATA%`, which a domain may copy to other machines, where the copy would carry this device's id and sync credentials and sync as this device. Windows compares names without regard to case, and so does the development build's check.
+//! - On Windows `<Local AppData>\shuhari-store`, the folder found by asking the system for the user's Local AppData (`win32::known_folder`), not by `%LOCALAPPDATA%`. Not `%LOCALAPPDATA%\Akone`, which is where the per-user installer puts the app itself (and where its updates and uninstaller work), nor Tauri's app data folder named by the identifier, which the uninstaller offers to delete; and not under the roaming `%APPDATA%`, which a domain may copy to other machines, where the copy would carry this device's id and sync credentials and sync as this device. Windows compares names without regard to case, and so does the development build's check.
 //!
 //! Before the program was renamed from Ezber the real directory was `ezber` (on Windows `ezber-store`) in the same place. A store there is moved by hand, once, with the app closed; until it is, a release build refuses to start, as it does while both folders hold a store, rather than start a store of its own beside the real one (`data_dir_moved_check`). A file left at the old path in place of the folder, saying where it went, counts as moved; it also stops an old build from making an empty store there. A development build refuses both folders.
 //!
@@ -10,7 +10,7 @@
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
-use shuhari_core::store::StorePaths;
+use akone_core::store::StorePaths;
 
 use crate::dto::{ErrorKind, ErrorReport};
 
@@ -57,7 +57,7 @@ impl DataDirEnv {
             let known = |folder| match known_folder(folder) {
                 Ok(path) => Some(path),
                 Err(error) => {
-                    eprintln!("shuhari: the system does not say where {folder:?} is: {error}");
+                    eprintln!("akone: the system does not say where {folder:?} is: {error}");
                     None
                 }
             };

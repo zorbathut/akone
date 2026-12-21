@@ -223,13 +223,13 @@ describe("percentages", () => {
 });
 
 describe("reviews by kind", () => {
-  it("keep Anki's and Shuhari's apart, and sum them by kind", () => {
+  it("keep Anki's and Akone's apart, and sum them by kind", () => {
     const points = statsDayPoints(
       [
         {
           day: 3,
           anki: statsKindsFixture({ young: { reviews: 2, study_ms: 20 } }),
-          shuhari: statsKindsFixture({ young: { reviews: 1, study_ms: 10 }, early: { reviews: 4, study_ms: 40 } }),
+          akone: statsKindsFixture({ young: { reviews: 1, study_ms: 10 }, early: { reviews: 4, study_ms: 40 } }),
         },
       ],
       "count",
@@ -237,8 +237,8 @@ describe("reviews by kind", () => {
     const values = points[0]?.values ?? [];
     expect(values).toHaveLength(2 * STATS_KINDS.length);
     expect(statsKindsSummed(values)).toEqual([0, 0, 3, 0, 4]);
-    expect(statsSourcesSummed(values)).toEqual({ anki: 2, shuhari: 5 });
-    const time = statsDayPoints([{ day: 3, anki: statsKindsFixture(), shuhari: statsKindsFixture({ learn: { reviews: 1, study_ms: 70 } }) }], "time");
+    expect(statsSourcesSummed(values)).toEqual({ anki: 2, akone: 5 });
+    const time = statsDayPoints([{ day: 3, anki: statsKindsFixture(), akone: statsKindsFixture({ learn: { reviews: 1, study_ms: 70 } }) }], "time");
     expect(statsKindsSummed(time[0]?.values ?? [])).toEqual([70, 0, 0, 0, 0]);
   });
 });
@@ -260,7 +260,7 @@ describe("the charts' bars", () => {
     Array.from({ length: days }, (_, index) => ({
       day: STATS_TODAY - days + 1 + index,
       anki: statsKindsFixture({ learn: { reviews: 1, study_ms: 60_000 } }),
-      shuhari: statsKindsFixture(),
+      akone: statsKindsFixture(),
     }));
   const reviewsOf = (bar: { readonly segments: readonly number[] }) => bar.segments.reduce((a, b) => a + b, 0);
 
@@ -282,13 +282,13 @@ describe("the charts' bars", () => {
     expect(bins[0]?.start).toBeLessThanOrEqual(0);
   });
 
-  it("of reviews draw time in minutes and tell Anki's from Shuhari's in the tooltip", () => {
+  it("of reviews draw time in minutes and tell Anki's from Akone's in the tooltip", () => {
     const stats = statsFixture({
       days: [
         {
           day: STATS_TODAY,
           anki: statsKindsFixture({ young: { reviews: 2, study_ms: 120_000 } }),
-          shuhari: statsKindsFixture({ young: { reviews: 1, study_ms: 60_000 } }),
+          akone: statsKindsFixture({ young: { reviews: 1, study_ms: 60_000 } }),
         },
       ],
     });
@@ -412,7 +412,7 @@ describe("today and the calendar's years", () => {
         {
           day: STATS_TODAY,
           anki: statsKindsFixture({ learn: { reviews: 1, study_ms: 1_000 } }),
-          shuhari: statsKindsFixture({ early: { reviews: 2, study_ms: 2_000 } }),
+          akone: statsKindsFixture({ early: { reviews: 2, study_ms: 2_000 } }),
         },
       ],
     });
@@ -434,7 +434,7 @@ describe("today and the calendar's years", () => {
     const old = statsDayOf(2023, 5, 1);
     const last = statsDayOf(2025, 2, 1);
     const stats = statsFixture({
-      days: [old, last].map((day) => ({ day, anki: statsKindsFixture({ learn: { reviews: 1, study_ms: 0 } }), shuhari: statsKindsFixture() })),
+      days: [old, last].map((day) => ({ day, anki: statsKindsFixture({ learn: { reviews: 1, study_ms: 0 } }), akone: statsKindsFixture() })),
     });
     expect(statsCalendarYears(stats)).toEqual({ first: 2023, last: 2026, opening: 2025 });
     expect(statsCalendarYears(statsFixture())).toEqual({ first: 2026, last: 2026, opening: 2026 });

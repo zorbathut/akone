@@ -2,20 +2,20 @@
 
 mod support;
 
-use shuhari_core::store::AnkiImportReplace;
+use akone_core::store::AnkiImportReplace;
 use std::num::NonZeroUsize;
 use std::path::Path;
 
-use shuhari_core::ErrorUser;
-use shuhari_core::event::{
+use akone_core::ErrorUser;
+use akone_core::event::{
     EventBody, EventModelFit, EventModelFitKept, EventModelGaps, EventModelName, EventModelSource,
 };
-use shuhari_core::model::{
+use akone_core::model::{
     MODEL_DEFAULT_PARAMETERS, MODEL_FSRS_REVISION, ModelFitBest, ModelSeedFit, ModelSeedOutcome,
     ModelSeedTrained, model_fit_seeds,
 };
-use shuhari_core::model_fingerprint::ModelFitKind;
-use shuhari_core::model_source::{
+use akone_core::model_fingerprint::ModelFitKind;
+use akone_core::model_source::{
     MODEL_FIT_MARGIN_OTHER_KIND, MODEL_FIT_MARGIN_SAME_KIND, ModelFitChoice, ModelFitChosen,
     ModelFitKeptReason, ModelFitRequest, ModelFitScore, ModelInUse, model_fit_choose,
 };
@@ -23,14 +23,14 @@ use support::{
     AnkiFixture, FIXTURE_DECK_TURKISH, SessionScene, error_user, frozen_write, sha256_hex,
 };
 
-fn model_fit_of(event: &shuhari_core::store_event::EventRecord) -> EventModelFit {
+fn model_fit_of(event: &akone_core::store_event::EventRecord) -> EventModelFit {
     match event.body().unwrap() {
         EventBody::ModelFit(fit) => fit,
         other => panic!("expected a model fit, got {other:?}"),
     }
 }
 
-fn model_fit_kept_of(event: &shuhari_core::store_event::EventRecord) -> EventModelFitKept {
+fn model_fit_kept_of(event: &akone_core::store_event::EventRecord) -> EventModelFitKept {
     match event.body().unwrap() {
         EventBody::ModelFitKept(kept) => kept,
         other => panic!("expected a kept refit, got {other:?}"),
@@ -159,7 +159,7 @@ fn the_shared_format_2_sample_loads_with_its_mark_and_each_listed_change_is_refu
     );
     assert_eq!(
         fit.kind,
-        Some(shuhari_core::event::EventModelKind::RecallKeepsFalling)
+        Some(akone_core::event::EventModelKind::RecallKeepsFalling)
     );
     let changes = research_data("frozen-format-2-refused.json");
     let changes = changes["refused"].as_array().unwrap();
@@ -188,7 +188,7 @@ fn the_shared_format_2_sample_loads_with_its_mark_and_each_listed_change_is_refu
         assert!(
             matches!(
                 session.model_load_frozen(&scene.frozen),
-                Err(shuhari_core::Error::User(ErrorUser::FrozenInvalid { .. }))
+                Err(akone_core::Error::User(ErrorUser::FrozenInvalid { .. }))
             ),
             "{}",
             change["name"]
@@ -307,9 +307,7 @@ fn a_fit_records_what_it_trained_on_and_becomes_the_model_in_use() {
     assert_eq!(fit.parameters, trained.parameters);
     assert_eq!(
         fit.kind,
-        Some(shuhari_core::model_source::model_fit_kind_event(
-            trained.kind
-        ))
+        Some(akone_core::model_source::model_fit_kind_event(trained.kind))
     );
     for tried in fitted.best.tried() {
         assert!(tried.trained().unwrap().loss >= trained.loss);
@@ -338,7 +336,7 @@ fn a_fit_records_what_it_trained_on_and_becomes_the_model_in_use() {
     assert_eq!(before.workload.cards, 1);
     assert_eq!(
         fitted.change,
-        Some(shuhari_core::model_fingerprint::model_change(
+        Some(akone_core::model_fingerprint::model_change(
             &before,
             &fitted.fingerprint_fit
         ))
@@ -546,7 +544,7 @@ fn a_switch_of_kind_is_flagged_by_a_fit_and_shown_by_status() {
 fn a_fit_with_too_many_seeds_is_refused_before_fitting() {
     let scene = SessionScene::with_fixture(&AnkiFixture::trainable());
     let mut session = scene.session();
-    let seeds: Vec<u64> = (1..=shuhari_core::model::MODEL_FIT_SEEDS_MAX + 1).collect();
+    let seeds: Vec<u64> = (1..=akone_core::model::MODEL_FIT_SEEDS_MAX + 1).collect();
     assert!(matches!(
         error_user(session.model_fit(&seeds, threads())),
         ErrorUser::FitSeeds { .. }
@@ -579,8 +577,8 @@ fn the_status_of_the_model_carries_its_fingerprint() {
     let status = session.status().unwrap();
     let model = status.model.unwrap();
     let fingerprint = model.fingerprint.unwrap();
-    let parameters = shuhari_core::model::Model::new(&MODEL_DEFAULT_PARAMETERS).unwrap();
-    let expected = shuhari_core::model_fingerprint::model_fingerprint(
+    let parameters = akone_core::model::Model::new(&MODEL_DEFAULT_PARAMETERS).unwrap();
+    let expected = akone_core::model_fingerprint::model_fingerprint(
         &parameters,
         status.settings.recall_threshold,
         &[],

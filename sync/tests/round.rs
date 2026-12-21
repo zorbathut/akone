@@ -2,21 +2,21 @@
 
 mod support;
 
-use shuhari_core::store::AnkiImportReplace;
+use akone_core::store::AnkiImportReplace;
 use std::collections::BTreeSet;
 
-use shuhari_core::event::EventRevealButton;
-use shuhari_core::history::Grade;
-use shuhari_core::session::{Session, SessionNext};
-use shuhari_core::settings::SettingsChange;
-use shuhari_core::store_event::EventWire;
-use shuhari_core::store_file::{FileKind, files_held};
-use shuhari_core::test_support::{
+use akone_core::event::EventRevealButton;
+use akone_core::history::Grade;
+use akone_core::session::{Session, SessionNext};
+use akone_core::settings::SettingsChange;
+use akone_core::store_event::EventWire;
+use akone_core::store_file::{FileKind, files_held};
+use akone_core::test_support::{
     AnkiFixture, FIXTURE_DECK_TURKISH, SESSION_START_MS, SessionScene, SyncDevice,
 };
-use shuhari_sync::crypt::{event_associated, record_seal};
-use shuhari_sync::transport::RecordSealed;
-use shuhari_sync::{
+use akone_sync::crypt::{event_associated, record_seal};
+use akone_sync::transport::RecordSealed;
+use akone_sync::{
     SYNC_CLOCK_SKEW_WARN_MS, SyncEnd, SyncError, SyncMedia, SyncRound, SyncWarning, sync_push,
     sync_round,
 };
@@ -172,7 +172,7 @@ fn a_new_store_without_the_anki_files_receives_an_import_and_shows_its_cards_wit
     let house = resolver.resolve("house.jpg").expect("house.jpg is known");
     assert_eq!(
         std::fs::read(house).unwrap(),
-        shuhari_core::test_support::MEDIA_HOUSE
+        akone_core::test_support::MEDIA_HOUSE
     );
     assert!(
         resolver
@@ -202,8 +202,8 @@ fn scenario_faulted(world: World, faults: &Faults) -> World {
             match devices[1].session.review_next() {
                 Ok(SessionNext::Presented(_)) => review_up(&mut devices[1].session, Grade::Hard),
                 Ok(SessionNext::Nothing(_))
-                | Err(shuhari_core::Error::User(
-                    shuhari_core::ErrorUser::ImportNone | shuhari_core::ErrorUser::ModelNone,
+                | Err(akone_core::Error::User(
+                    akone_core::ErrorUser::ImportNone | akone_core::ErrorUser::ModelNone,
                 )) => {}
                 Err(error) => panic!("{error}"),
             }
@@ -395,7 +395,7 @@ fn a_file_neither_here_nor_on_the_server_is_reported_and_the_events_still_go() {
     let needed = a.session.store().files_needed().unwrap();
     let paths = a.session.store().paths().clone();
     for file in &needed.required {
-        std::fs::remove_file(shuhari_core::store_file::file_path(
+        std::fs::remove_file(akone_core::store_file::file_path(
             &paths, file.kind, &file.name,
         ))
         .unwrap();
@@ -449,7 +449,7 @@ fn records_a_device_cannot_use_are_passed_over_and_counted_and_the_round_goes_on
         [vec![1], serde_json::to_vec(&event).unwrap()].concat()
     };
     let newer_version = [vec![2], wire("crafted-newer-version", "{}")[1..].to_vec()].concat();
-    let other_key = shuhari_sync::crypt::MasterKey::from_bytes([9; 32]).keys();
+    let other_key = akone_sync::crypt::MasterKey::from_bytes([9; 32]).keys();
     let unusable = [
         RecordSealed {
             event_id: "crafted-damaged".to_string(),
@@ -525,7 +525,7 @@ fn an_import_whose_files_exist_nowhere_stops_receiving_at_it_and_says_so() {
         .anki_import(&scene.scene.collection, AnkiImportReplace::IfNoDeckImport)
         .unwrap();
     let snapshot = imported.summary.snapshot_sha256.clone();
-    std::fs::remove_file(shuhari_core::store_file::file_path(
+    std::fs::remove_file(akone_core::store_file::file_path(
         a.session.store().paths(),
         FileKind::Snapshot,
         &snapshot,
@@ -563,7 +563,7 @@ fn a_file_that_cannot_be_uploaded_is_reported_and_the_events_still_go() {
     let needed = a.session.store().files_needed().unwrap();
     let damaged = media_wanted_first(&paths, &needed);
     std::fs::write(
-        shuhari_core::store_file::file_path(&paths, FileKind::Media, &damaged),
+        akone_core::store_file::file_path(&paths, FileKind::Media, &damaged),
         b"bit rot",
     )
     .unwrap();
@@ -573,10 +573,10 @@ fn a_file_that_cannot_be_uploaded_is_reported_and_the_events_still_go() {
         .find(|file| file.kind == FileKind::Snapshot)
         .unwrap()
         .clone();
-    let large = shuhari_core::store_file::FILE_SNAPSHOT_SIZE_MAX + 1;
+    let large = akone_core::store_file::FILE_SNAPSHOT_SIZE_MAX + 1;
     std::fs::File::options()
         .write(true)
-        .open(shuhari_core::store_file::file_path(
+        .open(akone_core::store_file::file_path(
             &paths,
             FileKind::Snapshot,
             &snapshot.name,
@@ -624,11 +624,11 @@ fn files_the_server_refuses_are_reported_and_the_events_still_go() {
 
 /// A media file the latest import wants, by name.
 fn media_wanted_first(
-    paths: &shuhari_core::store::StorePaths,
-    needed: &shuhari_core::store::FilesNeeded,
+    paths: &akone_core::store::StorePaths,
+    needed: &akone_core::store::FilesNeeded,
 ) -> String {
     let manifest = needed.manifest_latest.as_ref().unwrap();
-    shuhari_core::store_file::media_wanted(paths, manifest)
+    akone_core::store_file::media_wanted(paths, manifest)
         .unwrap()
         .into_keys()
         .next()
@@ -846,16 +846,16 @@ fn fit_automatic(session: &mut Session) {
     let job = session
         .model_fit_job(
             &[1, 2],
-            shuhari_core::model_source::ModelFitRequest::Automatic,
+            akone_core::model_source::ModelFitRequest::Automatic,
         )
         .unwrap();
     let run = job
         .run_with(std::num::NonZeroUsize::new(2).unwrap(), |_, seed| {
-            let mut parameters = shuhari_core::model::MODEL_DEFAULT_PARAMETERS.to_vec();
+            let mut parameters = akone_core::model::MODEL_DEFAULT_PARAMETERS.to_vec();
             parameters[0] *= 1.3 + seed as f32 / 10.0;
-            Ok(shuhari_core::model::ModelFit {
+            Ok(akone_core::model::ModelFit {
                 parameters,
-                fallback: shuhari_core::model::ModelFallback::None,
+                fallback: akone_core::model::ModelFallback::None,
             })
         })
         .unwrap();
@@ -918,7 +918,7 @@ fn a_device_with_another_key_neither_sends_nor_receives() {
         mut a,
         ..
     } = world();
-    remote.key_check = shuhari_sync::crypt::MasterKey::from_bytes([9; 32])
+    remote.key_check = akone_sync::crypt::MasterKey::from_bytes([9; 32])
         .keys()
         .check
         .to_vec();
@@ -971,8 +971,8 @@ fn a_damaged_link_is_replaced_by_the_next_round_of_a_device_holding_the_file() {
 #[test]
 fn a_server_replaying_a_page_already_taken_in_stops_the_round() {
     struct Replaying<'a>(support::TransportFaulty<'a>);
-    impl shuhari_sync::transport::SyncTransport for Replaying<'_> {
-        fn info(&mut self) -> Result<shuhari_sync::transport::TransportInfo, SyncError> {
+    impl akone_sync::transport::SyncTransport for Replaying<'_> {
+        fn info(&mut self) -> Result<akone_sync::transport::TransportInfo, SyncError> {
             self.0.info()
         }
         fn records_after(
@@ -998,13 +998,13 @@ fn a_server_replaying_a_page_already_taken_in_stops_the_round() {
         fn blob_put(&mut self, id: &str, sealed: &[u8]) -> Result<(), SyncError> {
             self.0.blob_put(id, sealed)
         }
-        fn links(&mut self) -> Result<Vec<shuhari_sync::transport::LinkSealed>, SyncError> {
+        fn links(&mut self) -> Result<Vec<akone_sync::transport::LinkSealed>, SyncError> {
             self.0.links()
         }
         fn link_put(
             &mut self,
             mailbox_id: &str,
-            link: &shuhari_sync::transport::LinkSealed,
+            link: &akone_sync::transport::LinkSealed,
         ) -> Result<(), SyncError> {
             self.0.link_put(mailbox_id, link)
         }
@@ -1017,7 +1017,7 @@ fn a_server_replaying_a_page_already_taken_in_stops_the_round() {
     } = world();
     round(&mut remote, &mut a);
     round(&mut remote, &mut a);
-    let mut replaying = shuhari_sync::encrypted::EncryptedRemote::new(
+    let mut replaying = akone_sync::encrypted::EncryptedRemote::new(
         Replaying(support::TransportFaulty {
             server: &mut remote,
             faults: Faults::default(),
@@ -1047,8 +1047,8 @@ fn a_hole_in_the_mailbox_stops_the_round_and_is_not_passed_over() {
     assert!(
         matches!(
             &error,
-            SyncError::Core(shuhari_core::Error::User(
-                shuhari_core::ErrorUser::SyncMailboxNumbers { .. }
+            SyncError::Core(akone_core::Error::User(
+                akone_core::ErrorUser::SyncMailboxNumbers { .. }
             ))
         ),
         "{error:?}"
