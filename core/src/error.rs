@@ -306,6 +306,18 @@ impl Error {
 }
 
 /// Whether an I/O failure is one the user's environment caused and the user can fix.
+/// `names` as a list in prose, for messages: "a", "a and b", "a, b and c".
+pub fn names_text(names: &[impl AsRef<str>]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.as_ref().to_string(),
+        [rest @ .., last] => {
+            let rest: Vec<&str> = rest.iter().map(AsRef::as_ref).collect();
+            format!("{} and {}", rest.join(", "), last.as_ref())
+        }
+    }
+}
+
 fn io_kind_is_environment(kind: std::io::ErrorKind) -> bool {
     use std::io::ErrorKind;
     matches!(

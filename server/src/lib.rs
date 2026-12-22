@@ -78,10 +78,10 @@ CREATE TABLE IF NOT EXISTS link (
 const SERVER_BUSY_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Every file the server writes to `tmp/` is named with this, so that clearing it at start removes only its own.
-const SERVER_TMP_PREFIX: &str = "shuhari-server-tmp-";
+const SERVER_TMP_PREFIX: &str = "server-tmp-";
 
-/// `SERVER_TMP_PREFIX` before the project was renamed from Ezber: such files, left by a server of then, are the server's own too.
-const SERVER_TMP_PREFIX_LEGACY: &str = "ezber-server-tmp-";
+/// `SERVER_TMP_PREFIX` under the program's earlier names, the latest first: Shuhari's, then Ezber's. Such files, left by a server of then, are the server's own too. Closed: the prefix no longer follows the program's name, so a later rename adds nothing here.
+const SERVER_TMP_PREFIXES_RETIRED: [&str; 2] = ["shuhari-server-tmp-", "ezber-server-tmp-"];
 
 /// The largest body of `PUT /v1/account` and `POST /v1/password`: a few hashes and a wrapped key of under a hundred bytes, with room to spare.
 const SERVER_ACCOUNT_BODY_MAX: usize = 4096;
@@ -288,13 +288,15 @@ fn server_db(paths: &ServerPaths) -> rusqlite::Result<Connection> {
     db_open(&paths.db, OpenFlags::SQLITE_OPEN_READ_WRITE)
 }
 
-/// Removes the files a server left in `tmp/` (named with `SERVER_TMP_PREFIX` or `SERVER_TMP_PREFIX_LEGACY`); anything else there is left alone.
+/// Removes the files a server left in `tmp/` (named with `SERVER_TMP_PREFIX` or one of `SERVER_TMP_PREFIXES_RETIRED`); anything else there is left alone.
 fn tmp_sweep(paths: &ServerPaths) -> Result<(), ServerError> {
     std::fs::create_dir_all(&paths.tmp).map_err(io_error(&paths.tmp))?;
     for entry in std::fs::read_dir(&paths.tmp).map_err(io_error(&paths.tmp))? {
         let entry = entry.map_err(io_error(&paths.tmp))?;
         let ours = entry.file_name().to_str().is_some_and(|name| {
-            name.starts_with(SERVER_TMP_PREFIX) || name.starts_with(SERVER_TMP_PREFIX_LEGACY)
+            std::iter::once(SERVER_TMP_PREFIX)
+                .chain(SERVER_TMP_PREFIXES_RETIRED)
+                .any(|prefix| name.starts_with(prefix))
         });
         if ours
             && entry

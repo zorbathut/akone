@@ -239,7 +239,7 @@ fn store_fixture_v2_deck1_write() {
     let paths = StorePaths::new(&scene.scene.data);
     let data_out = out.join("data");
     std::fs::create_dir_all(&data_out).unwrap();
-    std::fs::copy(&paths.log, data_out.join("shuhari.db")).unwrap();
+    std::fs::copy(&paths.log, data_out.join("log.db")).unwrap();
     for dir in ["snapshots", "media", "media-manifests"] {
         if scene.scene.data.join(dir).exists() {
             copy_dir(&scene.scene.data.join(dir), &data_out.join(dir));

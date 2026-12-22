@@ -141,7 +141,7 @@ pub fn store_open_at(dir: &Path, time_ms: i64, seed: u64) -> Store {
 
 /// Makes every append to the store's log fail (as a full disk would), or stops doing so, by a trigger added from outside.
 pub fn log_append_fail(data: &Path, fail: bool) {
-    let connection = Connection::open(data.join("shuhari.db")).expect("log opens");
+    let connection = Connection::open(data.join("log.db")).expect("log opens");
     let sql = if fail {
         "CREATE TRIGGER test_append_fail BEFORE INSERT ON event BEGIN SELECT RAISE(ABORT, 'test: appending fails'); END;"
     } else {
@@ -1119,6 +1119,17 @@ impl AnkiFixture {
 }
 
 /// A copy of the store at `data` holding only the events before `seq`, as the log stood when a decision recorded at `seq` was made (nothing else was appended while that card was up).
+/// The log of the store in `data`, whatever its name: a frozen fixture's copy keeps the log under the name it was written with, one of the program's earlier names, until a store opens it.
+pub fn log_unopened(data: &Path) -> PathBuf {
+    let paths = akone_core::store::StorePaths::new(data);
+    let mut present = std::iter::once(&paths.log)
+        .chain(&paths.logs_retired)
+        .filter(|log| log.exists());
+    let log = present.next().expect("a log").clone();
+    assert!(present.next().is_none(), "one log in {}", data.display());
+    log
+}
+
 pub fn store_copy_before(data: &std::path::Path, seq: i64, to: &std::path::Path) {
     fn copy(from: &std::path::Path, to: &std::path::Path) {
         std::fs::create_dir_all(to).unwrap();
@@ -1133,14 +1144,7 @@ pub fn store_copy_before(data: &std::path::Path, seq: i64, to: &std::path::Path)
         }
     }
     copy(data, to);
-    let paths = akone_core::store::StorePaths::new(to);
-    // A fixture's copy not opened yet keeps the log's name from before the rename from Ezber.
-    let log = if paths.log.exists() {
-        paths.log
-    } else {
-        paths.log_legacy
-    };
-    let connection = rusqlite::Connection::open(log).unwrap();
+    let connection = rusqlite::Connection::open(log_unopened(to)).unwrap();
     let trigger: String = connection
         .query_row(
             "SELECT sql FROM sqlite_master WHERE name = 'event_append_only_delete'",

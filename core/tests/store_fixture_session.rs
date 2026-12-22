@@ -397,7 +397,7 @@ fn store_fixture_v1_session2_write() {
     let paths = StorePaths::new(&scene.scene.data);
     let data_out = out.join("data");
     std::fs::create_dir_all(&data_out).unwrap();
-    std::fs::copy(&paths.log, data_out.join("shuhari.db")).unwrap();
+    std::fs::copy(&paths.log, data_out.join("log.db")).unwrap();
     for dir in ["snapshots", "media", "media-manifests"] {
         copy_dir(&scene.scene.data.join(dir), &data_out.join(dir));
     }
@@ -528,7 +528,7 @@ fn store_fixture_v1_session3_write() {
     let paths = StorePaths::new(&scene.scene.data);
     let data_out = out.join("data");
     std::fs::create_dir_all(&data_out).unwrap();
-    std::fs::copy(&paths.log, data_out.join("shuhari.db")).unwrap();
+    std::fs::copy(&paths.log, data_out.join("log.db")).unwrap();
     // This collection has no media folder, so the store has no media.
     for dir in ["snapshots", "media-manifests"] {
         copy_dir(&scene.scene.data.join(dir), &data_out.join(dir));
@@ -759,7 +759,7 @@ fn store_fixture_v1_session4_write() {
     let paths = StorePaths::new(&scene.scene.data);
     let data_out = out.join("data");
     std::fs::create_dir_all(&data_out).unwrap();
-    std::fs::copy(&paths.log, data_out.join("shuhari.db")).unwrap();
+    std::fs::copy(&paths.log, data_out.join("log.db")).unwrap();
     // This collection has no media folder, so the store has no media.
     for dir in ["snapshots", "media-manifests"] {
         copy_dir(&scene.scene.data.join(dir), &data_out.join(dir));
@@ -1000,7 +1000,7 @@ fn store_fixture_v1_session5_write() {
     let paths = StorePaths::new(&scene.scene.data);
     let data_out = out.join("data");
     std::fs::create_dir_all(&data_out).unwrap();
-    std::fs::copy(&paths.log, data_out.join("shuhari.db")).unwrap();
+    std::fs::copy(&paths.log, data_out.join("log.db")).unwrap();
     // This collection has no media folder, so the store has no media.
     for dir in ["snapshots", "media-manifests"] {
         copy_dir(&scene.scene.data.join(dir), &data_out.join(dir));
@@ -1358,7 +1358,7 @@ fn store_fixture_v1_session6_write() {
     let paths = StorePaths::new(&scene.scene.data);
     let data_out = out.join("data");
     std::fs::create_dir_all(&data_out).unwrap();
-    std::fs::copy(&paths.log, data_out.join("shuhari.db")).unwrap();
+    std::fs::copy(&paths.log, data_out.join("log.db")).unwrap();
     // This collection has no media folder, so the store has no media.
     for dir in ["snapshots", "media-manifests"] {
         copy_dir(&scene.scene.data.join(dir), &data_out.join(dir));
@@ -1629,7 +1629,7 @@ fn store_fixture_v1_session7_write() {
     let paths = StorePaths::new(&scene.scene.data);
     let data_out = out.join("data");
     std::fs::create_dir_all(&data_out).unwrap();
-    std::fs::copy(&paths.log, data_out.join("shuhari.db")).unwrap();
+    std::fs::copy(&paths.log, data_out.join("log.db")).unwrap();
     // This collection has no media folder, so the store has no media.
     for dir in ["snapshots", "media-manifests"] {
         copy_dir(&scene.scene.data.join(dir), &data_out.join(dir));
@@ -1806,7 +1806,7 @@ fn store_fixture_v1_session8_write() {
     let paths = StorePaths::new(&scene.scene.data);
     let data_out = out.join("data");
     std::fs::create_dir_all(&data_out).unwrap();
-    std::fs::copy(&paths.log, data_out.join("shuhari.db")).unwrap();
+    std::fs::copy(&paths.log, data_out.join("log.db")).unwrap();
     // This collection has no media folder, so the store has no media.
     for dir in ["snapshots", "media-manifests"] {
         copy_dir(&scene.scene.data.join(dir), &data_out.join(dir));
@@ -2081,7 +2081,7 @@ fn store_fixture_v1_session9_write() {
     let paths = StorePaths::new(&scene.scene.data);
     let data_out = out.join("data");
     std::fs::create_dir_all(&data_out).unwrap();
-    std::fs::copy(&paths.log, data_out.join("shuhari.db")).unwrap();
+    std::fs::copy(&paths.log, data_out.join("log.db")).unwrap();
     // This collection has no media folder, so the store has no media.
     for dir in ["snapshots", "media-manifests"] {
         copy_dir(&scene.scene.data.join(dir), &data_out.join(dir));
@@ -2216,7 +2216,7 @@ fn store_fixture_v1_session10_write() {
     let paths = StorePaths::new(&scene.scene.data);
     let data_out = out.join("data");
     std::fs::create_dir_all(&data_out).unwrap();
-    std::fs::copy(&paths.log, data_out.join("shuhari.db")).unwrap();
+    std::fs::copy(&paths.log, data_out.join("log.db")).unwrap();
     // This collection has no media folder, so the store has no media.
     for dir in ["snapshots", "media-manifests"] {
         copy_dir(&scene.scene.data.join(dir), &data_out.join(dir));
@@ -2390,7 +2390,7 @@ fn store_fixture_v1_session11_write() {
     let paths = StorePaths::new(&scene.scene.data);
     let data_out = out.join("data");
     std::fs::create_dir_all(&data_out).unwrap();
-    std::fs::copy(&paths.log, data_out.join("shuhari.db")).unwrap();
+    std::fs::copy(&paths.log, data_out.join("log.db")).unwrap();
     // This collection has no media folder, so the store has no media.
     for dir in ["snapshots", "media-manifests"] {
         copy_dir(&scene.scene.data.join(dir), &data_out.join(dir));
@@ -2555,7 +2555,7 @@ fn store_fixture_v1_session12_write() {
     let paths = StorePaths::new(&scene.scene.data);
     let data_out = out.join("data");
     std::fs::create_dir_all(&data_out).unwrap();
-    std::fs::copy(&paths.log, data_out.join("shuhari.db")).unwrap();
+    std::fs::copy(&paths.log, data_out.join("log.db")).unwrap();
     for dir in ["snapshots", "media-manifests"] {
         copy_dir(&scene.scene.data.join(dir), &data_out.join(dir));
     }
@@ -2719,7 +2719,7 @@ fn store_fixture_v1_session13_write() {
     let paths = StorePaths::new(&scene.scene.data);
     let data_out = out.join("data");
     std::fs::create_dir_all(&data_out).unwrap();
-    std::fs::copy(&paths.log, data_out.join("shuhari.db")).unwrap();
+    std::fs::copy(&paths.log, data_out.join("log.db")).unwrap();
     // This collection has no media folder, so the store has no media.
     for dir in ["snapshots", "media-manifests"] {
         copy_dir(&scene.scene.data.join(dir), &data_out.join(dir));
@@ -2992,7 +2992,7 @@ fn store_fixture_v1_session14_write() {
     let paths = StorePaths::new(&scene.scene.data);
     let data_out = out.join("data");
     std::fs::create_dir_all(&data_out).unwrap();
-    std::fs::copy(&paths.log, data_out.join("shuhari.db")).unwrap();
+    std::fs::copy(&paths.log, data_out.join("log.db")).unwrap();
     // This collection has no media folder, so the store has no media.
     for dir in ["snapshots", "media-manifests"] {
         copy_dir(&scene.scene.data.join(dir), &data_out.join(dir));
@@ -3183,7 +3183,7 @@ fn store_fixture_v1_session15_write() {
     let paths = StorePaths::new(&scene.scene.data);
     let data_out = out.join("data");
     std::fs::create_dir_all(&data_out).unwrap();
-    std::fs::copy(&paths.log, data_out.join("shuhari.db")).unwrap();
+    std::fs::copy(&paths.log, data_out.join("log.db")).unwrap();
     // This collection has no media folder, so the store has no media.
     for dir in ["snapshots", "media-manifests"] {
         copy_dir(&scene.scene.data.join(dir), &data_out.join(dir));
@@ -3400,7 +3400,7 @@ fn store_fixture_v1_session16_write() {
     let paths = StorePaths::new(&scene.scene.data);
     let data_out = out.join("data");
     std::fs::create_dir_all(&data_out).unwrap();
-    std::fs::copy(&paths.log, data_out.join("shuhari.db")).unwrap();
+    std::fs::copy(&paths.log, data_out.join("log.db")).unwrap();
     // This collection has no media folder, so the store has no media.
     for dir in ["snapshots", "media-manifests"] {
         copy_dir(&scene.scene.data.join(dir), &data_out.join(dir));
