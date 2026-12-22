@@ -98,7 +98,7 @@ fn settings_are_written_beside_the_store_for_its_owner_only_and_read_back() {
     ));
 }
 
-/// A `sync.json` another version wrote (an older one holding the password, one from before the rename from Ezber holding keys made under the old labels, or a newer one) is refused with a message that says so and what to do, each told apart, whatever else it holds.
+/// A `sync.json` another version wrote (an older one holding the password, one from before the rename from Ezber or the one from Shuhari holding keys made under that name's labels, or a newer one) is refused with a message that says so and what to do, each told apart, whatever else it holds.
 #[test]
 fn settings_an_older_version_wrote_are_refused_as_such() {
     let root = tempfile::tempdir().unwrap();
@@ -122,27 +122,29 @@ fn settings_an_older_version_wrote_are_refused_as_such() {
         messages.push(detail);
     }
     assert_eq!(messages[0], messages[1], "told alike");
-    // Written before the rename from Ezber: its keys were made under the encryption's old labels.
-    let mut before_rename = serde_json::to_value(&fresh).unwrap();
-    before_rename["format"] = 2.into();
-    std::fs::write(sync_config_path(&paths), before_rename.to_string()).unwrap();
-    let Err(SyncError::Config { detail }) = sync_config_read(&paths) else {
-        panic!("a file from before the rename is refused")
-    };
-    assert!(!detail.contains(&*fresh.auth), "{detail}");
-    assert_ne!(
-        detail, messages[0],
-        "told apart from one holding the password"
-    );
-    messages.push(detail);
-    // What it says to do works with the file still there: setting up again writes over it, and forgetting removes it.
-    sync_config_write(&paths, &fresh).unwrap();
-    assert_eq!(sync_config_read(&paths).unwrap(), fresh);
-    std::fs::write(sync_config_path(&paths), before_rename.to_string()).unwrap();
-    assert!(sync_config_remove(&paths).unwrap());
+    // Written before the rename from Ezber, and before the one from Shuhari: their keys were made under those names' labels.
+    for format in [2, 3] {
+        let mut before_rename = serde_json::to_value(&fresh).unwrap();
+        before_rename["format"] = format.into();
+        std::fs::write(sync_config_path(&paths), before_rename.to_string()).unwrap();
+        let Err(SyncError::Config { detail }) = sync_config_read(&paths) else {
+            panic!("a file of format {format} is refused")
+        };
+        assert!(!detail.contains(&*fresh.auth), "{detail}");
+        assert!(
+            !messages.contains(&detail),
+            "format {format} told apart from one holding the password, and from the other rename's"
+        );
+        messages.push(detail);
+        // What it says to do works with the file still there: setting up again writes over it, and forgetting removes it.
+        sync_config_write(&paths, &fresh).unwrap();
+        assert_eq!(sync_config_read(&paths).unwrap(), fresh);
+        std::fs::write(sync_config_path(&paths), before_rename.to_string()).unwrap();
+        assert!(sync_config_remove(&paths).unwrap());
+    }
     std::fs::write(
         sync_config_path(&paths),
-        r#"{"format": 3, "user": "phone"}"#,
+        r#"{"format": 4, "user": "phone"}"#,
     )
     .unwrap();
     let Err(SyncError::Config { detail }) = sync_config_read(&paths) else {
@@ -155,7 +157,7 @@ fn settings_an_older_version_wrote_are_refused_as_such() {
     messages.push(detail);
     // One a newer version wrote is told as such, not as an older one's.
     let mut newer = serde_json::to_value(&fresh).unwrap();
-    newer["format"] = 4.into();
+    newer["format"] = 5.into();
     std::fs::write(sync_config_path(&paths), newer.to_string()).unwrap();
     let Err(SyncError::Config { detail }) = sync_config_read(&paths) else {
         panic!("a newer version's file is refused")

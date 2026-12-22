@@ -17,8 +17,8 @@ use crate::remote::SyncError;
 /// The settings file's name in the store's directory.
 pub const SYNC_CONFIG_FILE: &str = "sync.json";
 
-/// The format of `sync.json` this version writes and reads. Format 1 held the password; format 2 held keys made under the encryption's labels from before the program was renamed from Ezber (`crypt`), which open nothing now.
-pub const SYNC_CONFIG_FORMAT: u32 = 3;
+/// The format of `sync.json` this version writes and reads. Format 1 held the password; formats 2 and 3 held keys made under the encryption's labels of the program's earlier names, Ezber's and Shuhari's (`crypt`), which open nothing now.
+pub const SYNC_CONFIG_FORMAT: u32 = 4;
 
 /// A persisted format: fields by name; a key nothing reads is refused, so that a misspelt one is not quietly ignored. It holds no password: `auth`, by which the device signs in, and the account's key, either of which reads and writes the account's data.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -121,6 +121,13 @@ pub fn sync_config_path(paths: &StorePaths) -> PathBuf {
     paths.dir.join(SYNC_CONFIG_FILE)
 }
 
+/// What a `sync.json` holding keys made under the encryption's labels of an earlier name of the program is refused with: they open nothing now, so the account is started over on the server once, and each device then sets sync up again. `rename` names the rename the file is from before.
+fn sync_config_retired_text(rename: &str) -> String {
+    format!(
+        "was written by a version from before the program was renamed {rename}, whose encryption this one does not read. The account has to be started over on the server once, for every device together, by a server of this version started on an empty data directory, with the user added again (`akone-server user add`); after that, each device forgets its sync settings and sets sync up again (on Home: Forget, then set up; or `akone-cli sync-setup`), and nothing else is deleted"
+    )
+}
+
 /// The store's sync settings.
 pub fn sync_config_read(paths: &StorePaths) -> Result<SyncConfig, SyncError> {
     let path = sync_config_path(paths);
@@ -151,11 +158,8 @@ pub fn sync_config_read(paths: &StorePaths) -> Result<SyncConfig, SyncError> {
     };
     match fields.get("format").and_then(serde_json::Value::as_u64) {
         Some(format) if format == u64::from(SYNC_CONFIG_FORMAT) => {}
-        Some(2) => {
-            return Err(refused(
-                "was written by a version from before the program was renamed from Ezber, whose encryption this one does not read. The account has to be reset on the server once, for every device together (`akone-server user reset`); after that, each device forgets its sync settings and sets sync up again (on Home: Forget, then set up; or `akone-cli sync-setup`), and nothing else is deleted".to_string(),
-            ));
-        }
+        Some(2) => return Err(refused(sync_config_retired_text("from Ezber to Shuhari"))),
+        Some(3) => return Err(refused(sync_config_retired_text("from Shuhari to Akone"))),
         Some(format) if format > u64::from(SYNC_CONFIG_FORMAT) => {
             return Err(refused(format!(
                 "was written by a newer version (format {format}; this one reads {SYNC_CONFIG_FORMAT}); update this one"
