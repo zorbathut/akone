@@ -37,6 +37,9 @@ pub mod template;
 
 pub use error::{Error, ErrorUser};
 
+/// The program's earlier names, lowercase, the latest first: Shuhari (until 2026-12-21), then Ezber (until 2026-12-01). The one list of them: the app's data folders it guards are made from it. A later rename puts the name it retires first. The store's and the server's own earlier file names are closed lists of their own: those names no longer follow the program's.
+pub const NAMES_RETIRED: [&str; 2] = ["shuhari", "ezber"];
+
 // The test support is also compiled into this crate's own integration tests, where it names the crate `akone_core`; this lets it do so here too.
 #[cfg(feature = "test-support")]
 extern crate self as akone_core;
