@@ -23,7 +23,7 @@ const app = appModelCreate({
   },
   soundsCreate: (onError) => soundPlayerCreate(soundDepsBrowser(onError)),
   // Only Android has a back key; elsewhere Tauri has no listener to register.
-  backButtonListen: __SHUHARI_ANDROID__
+  backButtonListen: __AKONE_ANDROID__
     ? (onBack) =>
         backButtonListen(
           (handler) => onBackButtonPress(handler),
@@ -59,7 +59,7 @@ async function start(): Promise<void> {
   await app.start();
   const script = app.model.info?.selfdrive;
   // Compiled in only for development builds, so release assets do not carry the self-drive at all.
-  if (__SHUHARI_SELFDRIVE__ && script !== undefined) {
+  if (__AKONE_SELFDRIVE__ && script !== undefined) {
     const { selfdriveRun } = await import("./selfdrive");
     await selfdriveRun(script, { app, run, now });
   }

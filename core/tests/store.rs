@@ -601,17 +601,16 @@ fn store_fixture_v1_loads() {
     assert!(store.index_inconsistencies().unwrap().is_empty());
 }
 
-/// Writes the v1 fixture. Run once, by hand, when the fixture was first made: `SHUHARI_FIXTURE_OUT=<dir> cargo test -p akone-core --test store -- --ignored store_fixture_v1_write`. Never rerun it to "update" the checked-in fixture.
+/// Writes the v1 fixture. Run once, by hand, when the fixture was first made: `AKONE_FIXTURE_OUT=<dir> cargo test -p akone-core --test store -- --ignored store_fixture_v1_write`. Never rerun it to "update" the checked-in fixture.
 #[test]
 #[ignore]
 fn store_fixture_v1_write() {
     let out = PathBuf::from(
-        std::env::var("SHUHARI_FIXTURE_OUT")
-            .expect("set SHUHARI_FIXTURE_OUT to an empty directory"),
+        std::env::var("AKONE_FIXTURE_OUT").expect("set AKONE_FIXTURE_OUT to an empty directory"),
     );
     assert!(
         dir_names(&out).is_empty(),
-        "SHUHARI_FIXTURE_OUT must be empty or absent"
+        "AKONE_FIXTURE_OUT must be empty or absent"
     );
     let scene = Scene::new();
     let mut store = store_open(&scene.data);

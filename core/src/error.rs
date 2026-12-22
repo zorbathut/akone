@@ -216,7 +216,7 @@ pub enum ErrorUser {
     )]
     DeckImportTooLarge { what: String, size: u64, max: u64 },
     #[error(
-        "the environment variable {name} is set, which this program read under its name before the rename from Ezber; it reads {replacement} now: set that instead, and unset {name}"
+        "the environment variable {name} is set, which this program read under one of its earlier names; it reads {replacement} now: set that instead, and unset {name}"
     )]
     EnvRetired { name: String, replacement: String },
 }

@@ -68,16 +68,16 @@ cargo run -p akone-cli -- fit --data-dir ~/akone-store     # or model-default, f
 cargo run -p akone-cli -- --help
 ```
 
-**The desktop app.** A development build will not start without `SHUHARI_DATA_DIR`, so it never touches real data. Point it at a scratch store:
+**The desktop app.** A development build will not start without `AKONE_DATA_DIR`, so it never touches real data. Point it at a scratch store:
 
 ```bash
 cd app
-SHUHARI_DATA_DIR=/path/to/scratch-store npx tauri dev
+AKONE_DATA_DIR=/path/to/scratch-store npx tauri dev
 ```
 
-A release build uses `SHUHARI_DATA_DIR` if it is set and otherwise `$XDG_DATA_HOME/akone` (by default `~/.local/share/akone`). The project was called Ezber until 2026-12-01: a release build will not start while a store is still in the old folder, `$XDG_DATA_HOME/ezber` (`~/.local/share/ezber`), until it is moved to the new one, leaving a file in its place, as `CLAUDE.md` ("Switching from Ezber") lays out with the rest of the switch.
+A release build uses `AKONE_DATA_DIR` if it is set and otherwise `$XDG_DATA_HOME/akone` (by default `~/.local/share/akone`). The project was called Ezber until 2026-12-01: a release build will not start while a store is still in the old folder, `$XDG_DATA_HOME/ezber` (`~/.local/share/ezber`), until it is moved to the new one, leaving a file in its place, as `CLAUDE.md` ("Switching from Ezber") lays out with the rest of the switch.
 
-**Copies of a store that syncs.** A store set up to sync holds its credentials and the account's key in `sync.json`, and a copy of it syncs as the original. Remove `sync.json` from any scratch copy before using it. Development builds of the app sync only when `SHUHARI_SYNC_ALLOW=1` is set.
+**Copies of a store that syncs.** A store set up to sync holds its credentials and the account's key in `sync.json`, and a copy of it syncs as the original. Remove `sync.json` from any scratch copy before using it. Development builds of the app sync only when `AKONE_SYNC_ALLOW=1` is set.
 
 **Sync and Android.** `server/README.md` explains how to run the server and add users. `CLAUDE.md` covers setting up devices, the Android build, and the precautions for each.
 

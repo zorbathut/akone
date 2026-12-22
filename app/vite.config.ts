@@ -57,8 +57,8 @@ export default defineConfig(({ command }) => ({
   // The self-drive is compiled into the dev server's page and into development app builds (`tauri build --debug` runs the build with TAURI_ENV_DEBUG=true), never into a release build's assets.
   // The Android front end is built by `tauri android build`, which runs the build with TAURI_ENV_PLATFORM=android.
   define: {
-    __SHUHARI_SELFDRIVE__: JSON.stringify(command === "serve" || process.env.TAURI_ENV_DEBUG === "true"),
-    __SHUHARI_ANDROID__: JSON.stringify(process.env.TAURI_ENV_PLATFORM === "android"),
+    __AKONE_SELFDRIVE__: JSON.stringify(command === "serve" || process.env.TAURI_ENV_DEBUG === "true"),
+    __AKONE_ANDROID__: JSON.stringify(process.env.TAURI_ENV_PLATFORM === "android"),
   },
   clearScreen: false,
   server: { port: 1420, strictPort: true },

@@ -149,17 +149,16 @@ fn store_fixture_v2_deck1_loads() {
     assert_eq!(collected.inputs.cards[&reviewed].reviews.len(), 1);
 }
 
-/// Writes the first deck-import fixture. Run once, by hand, when the fixture was first made: `SHUHARI_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_deck -- --ignored store_fixture_v2_deck1_write`. Never rerun it to "update" the checked-in fixture.
+/// Writes the first deck-import fixture. Run once, by hand, when the fixture was first made: `AKONE_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_deck -- --ignored store_fixture_v2_deck1_write`. Never rerun it to "update" the checked-in fixture.
 #[test]
 #[ignore]
 fn store_fixture_v2_deck1_write() {
     let out = PathBuf::from(
-        std::env::var("SHUHARI_FIXTURE_OUT")
-            .expect("set SHUHARI_FIXTURE_OUT to an empty directory"),
+        std::env::var("AKONE_FIXTURE_OUT").expect("set AKONE_FIXTURE_OUT to an empty directory"),
     );
     assert!(
         dir_names(&out).is_empty(),
-        "SHUHARI_FIXTURE_OUT must be empty or absent"
+        "AKONE_FIXTURE_OUT must be empty or absent"
     );
     let collection = AnkiFixture::review_deck().media_referenced();
     let scene = SessionScene::with_fixture(&collection);

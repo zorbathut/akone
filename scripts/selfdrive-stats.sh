@@ -16,10 +16,10 @@ mkdir -p "$repo/target/selfdrive"
 work=$(mktemp -d "$repo/target/selfdrive/stats-work.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
-SHUHARI_SELFDRIVE_SCENE_OUT="$work/scene" cargo test --quiet --manifest-path "$repo/Cargo.toml" -p akone-app --test selfdrive_scene -- --ignored --exact selfdrive_scene_stats_write >"$work/scene.log" 2>&1 || { cat "$work/scene.log" >&2; exit 1; }
+AKONE_SELFDRIVE_SCENE_OUT="$work/scene" cargo test --quiet --manifest-path "$repo/Cargo.toml" -p akone-app --test selfdrive_scene -- --ignored --exact selfdrive_scene_stats_write >"$work/scene.log" 2>&1 || { cat "$work/scene.log" >&2; exit 1; }
 
 status=0
-SHUHARI_DATA_DIR="$work/scene/store" SHUHARI_SELFDRIVE="stats" SHUHARI_SELFDRIVE_SHOTS="$shots" WEBKIT_DISABLE_COMPOSITING_MODE=1 \
+AKONE_DATA_DIR="$work/scene/store" AKONE_SELFDRIVE="stats" AKONE_SELFDRIVE_SHOTS="$shots" WEBKIT_DISABLE_COMPOSITING_MODE=1 \
     env -u WAYLAND_DISPLAY GDK_BACKEND=x11 timeout 300 xvfb-run -a -n 120 "$app" >"$shots/app.log" 2>&1 || status=$?
 if grep -q '\[csp\]' "$shots/app.log"; then
     echo "selfdrive-stats.sh: the page reported a CSP violation (see $shots/app.log)" >&2

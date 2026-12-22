@@ -31,7 +31,7 @@ const busy = $derived(model.homeBusy);
 let confirmingDeck = $state<number | undefined>(undefined);
 
 // There is no way yet to get a file to the Android app.
-const deckImportOffered = !__SHUHARI_ANDROID__;
+const deckImportOffered = !__AKONE_ANDROID__;
 const deckImport = $derived(model.deckImport);
 const deckPhase = $derived(deckImportPhase(deckImport));
 const deckPreview = $derived(deckImportPreviewShown(deckImport));

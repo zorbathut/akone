@@ -2771,13 +2771,13 @@ fn stats_refuse_a_deck_the_collection_lacks_as_the_user_s() {
     assert_eq!(error.code, "deck-unknown");
 }
 
-/// Measures the `stats` answer on a real store: its size as JSON and the time of the command, the first call (which builds the table) and the next, for the collection and its largest deck. `SHUHARI_STATS_MEASURE_DIR=<a scratch copy of a store, without sync.json> cargo test -p akone-app --test commands -- --ignored --nocapture stats_measure`. Opening the store may write to the copy (a backup at close), so never point it at the store itself.
+/// Measures the `stats` answer on a real store: its size as JSON and the time of the command, the first call (which builds the table) and the next, for the collection and its largest deck. `AKONE_STATS_MEASURE_DIR=<a scratch copy of a store, without sync.json> cargo test -p akone-app --test commands -- --ignored --nocapture stats_measure`. Opening the store may write to the copy (a backup at close), so never point it at the store itself.
 #[test]
 #[ignore = "measures a store it is pointed at"]
 fn stats_measure() {
     let dir = std::path::PathBuf::from(
-        std::env::var("SHUHARI_STATS_MEASURE_DIR")
-            .expect("set SHUHARI_STATS_MEASURE_DIR to a scratch copy of a store"),
+        std::env::var("AKONE_STATS_MEASURE_DIR")
+            .expect("set AKONE_STATS_MEASURE_DIR to a scratch copy of a store"),
     );
     assert!(
         !dir.join("sync.json").exists(),

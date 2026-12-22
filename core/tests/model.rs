@@ -997,7 +997,7 @@ fn anki_and_akone_halves_of_one_history_give_one_state() {
     );
 }
 
-// Parity with the research package on the owner's snapshot (see `support/parity.rs`). Run with `SHUHARI_PARITY_DIR=<export dir> cargo test -p akone-core --test model -- --ignored --nocapture`.
+// Parity with the research package on the owner's snapshot (see `support/parity.rs`). Run with `AKONE_PARITY_DIR=<export dir> cargo test -p akone-core --test model -- --ignored --nocapture`.
 
 fn parity_instances(export: &parity::ParityExport) -> Vec<HistoryInstance> {
     parity::instances(&parity::card_histories(export))
@@ -1007,7 +1007,7 @@ fn parity_instances(export: &parity::ParityExport) -> Vec<HistoryInstance> {
 }
 
 #[test]
-#[ignore = "needs SHUHARI_PARITY_DIR: the private snapshot's export"]
+#[ignore = "needs AKONE_PARITY_DIR: the private snapshot's export"]
 fn parity_instances_positions_and_gaps() {
     let export = parity::load();
     let ours = parity::instances(&parity::card_histories(&export));
@@ -1067,7 +1067,7 @@ fn parity_instances_positions_and_gaps() {
 }
 
 #[test]
-#[ignore = "needs SHUHARI_PARITY_DIR: the private snapshot's export"]
+#[ignore = "needs AKONE_PARITY_DIR: the private snapshot's export"]
 fn parity_predictions_with_the_frozen_parameters() {
     let export = parity::load();
     let instances = parity_instances(&export);
@@ -1099,7 +1099,7 @@ fn parity_predictions_with_the_frozen_parameters() {
 }
 
 #[test]
-#[ignore = "needs SHUHARI_PARITY_DIR: the private snapshot's export"]
+#[ignore = "needs AKONE_PARITY_DIR: the private snapshot's export"]
 fn parity_fit_reproduces_the_frozen_parameters() {
     let export = parity::load();
     let instances = parity_instances(&export);
@@ -1126,7 +1126,7 @@ fn parity_fit_reproduces_the_frozen_parameters() {
 const PARITY_LOSS_FROZEN_C4: f64 = 0.528_094_515;
 
 #[test]
-#[ignore = "needs SHUHARI_PARITY_DIR: the private snapshot's export"]
+#[ignore = "needs AKONE_PARITY_DIR: the private snapshot's export"]
 fn parity_loss_with_the_frozen_parameters() {
     let export = parity::load();
     let instances = parity_instances(&export);

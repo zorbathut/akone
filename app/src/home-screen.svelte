@@ -38,7 +38,7 @@ const pointers = $derived(
     importing: model.importing,
     ankiRefusal: model.ankiRefusal,
     ankiImportPath: model.ankiImportPath,
-    android: __SHUHARI_ANDROID__,
+    android: __AKONE_ANDROID__,
   }),
 );
 

@@ -192,7 +192,7 @@ pub fn sync_config_write(paths: &StorePaths, config: &SyncConfig) -> Result<(), 
         .prefix(&format!("{}sync-", akone_core::store::TMP_PREFIX))
         .tempfile_in(&paths.tmp)
         .map_err(io)?;
-    // Mode 600 on Unix. Windows has no mode to set: there the file inherits its folder's access list. The app's own store is under the user's Local AppData, which only that user (and administrators) may read; an accepted limitation is a store put elsewhere with `SHUHARI_DATA_DIR`, in a folder others may read (one at the root of C: or of a second drive, say), whose `sync.json` they may then read too, the account's key with it.
+    // Mode 600 on Unix. Windows has no mode to set: there the file inherits its folder's access list. The app's own store is under the user's Local AppData, which only that user (and administrators) may read; an accepted limitation is a store put elsewhere with `AKONE_DATA_DIR`, in a folder others may read (one at the root of C: or of a second drive, say), whose `sync.json` they may then read too, the account's key with it.
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

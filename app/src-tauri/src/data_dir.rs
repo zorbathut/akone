@@ -1,4 +1,4 @@
-//! Where the app keeps its data. A development build never touches the real data directory: it refuses to start unless `SHUHARI_DATA_DIR` names one, and refuses one that is the real directory under another name. A release build uses `SHUHARI_DATA_DIR` if it is set and otherwise the real directory, where the store creates itself by its own rules on first start:
+//! Where the app keeps its data. A development build never touches the real data directory: it refuses to start unless `AKONE_DATA_DIR` names one, and refuses one that is the real directory under another name. A release build uses `AKONE_DATA_DIR` if it is set and otherwise the real directory, where the store creates itself by its own rules on first start:
 //!
 //! - On Linux (and any Unix but Android) the XDG data directory, `$XDG_DATA_HOME/akone` (by default `~/.local/share/akone`).
 //! - On Windows `<Local AppData>\akone-store`, the folder found by asking the system for the user's Local AppData (`win32::known_folder`), not by `%LOCALAPPDATA%`. Not `%LOCALAPPDATA%\Akone`, which is where the per-user installer puts the app itself (and where its updates and uninstaller work), nor Tauri's app data folder named by the identifier, which the uninstaller offers to delete; and not under the roaming `%APPDATA%`, which a domain may copy to other machines, where the copy would carry this device's id and sync credentials and sync as this device. Windows compares names without regard to case, and so does the development build's check.
@@ -16,7 +16,7 @@ use akone_core::store::StorePaths;
 
 use crate::dto::{ErrorKind, ErrorReport};
 
-pub const DATA_DIR_ENV: &str = "SHUHARI_DATA_DIR";
+pub const DATA_DIR_ENV: &str = "AKONE_DATA_DIR";
 
 /// The program's name, as the real data directory's folder is named after it (`DataDirNames::of`).
 const DATA_DIR_NAME: &str = "akone";
@@ -44,7 +44,7 @@ impl DataDirNames {
 /// The environment the data directory (and the Anki collection the import suggests) is resolved from: the variables everywhere, and on Windows the user's known folders.
 #[derive(Clone, Debug, Default)]
 pub struct DataDirEnv {
-    pub shuhari_data_dir: Option<OsString>,
+    pub akone_data_dir: Option<OsString>,
     pub xdg_data_home: Option<OsString>,
     pub home: Option<OsString>,
     /// The user's Local AppData (Windows only); None elsewhere, or when the system does not say.
@@ -73,7 +73,7 @@ impl DataDirEnv {
         #[cfg(not(windows))]
         let (local_app_data, roaming_app_data) = (None, None);
         DataDirEnv {
-            shuhari_data_dir: std::env::var_os(DATA_DIR_ENV),
+            akone_data_dir: std::env::var_os(DATA_DIR_ENV),
             xdg_data_home: std::env::var_os("XDG_DATA_HOME"),
             home: std::env::var_os("HOME"),
             local_app_data,
@@ -82,7 +82,7 @@ impl DataDirEnv {
     }
 }
 
-/// An absolute path from a variable; None when unset or empty. A relative value is refused for `SHUHARI_DATA_DIR` by the caller; XDG says to ignore one.
+/// An absolute path from a variable; None when unset or empty. A relative value is refused for `AKONE_DATA_DIR` by the caller; XDG says to ignore one.
 #[cfg(not(windows))]
 fn path_absolute(value: &Option<OsString>) -> Option<PathBuf> {
     value
@@ -95,7 +95,7 @@ fn path_absolute(value: &Option<OsString>) -> Option<PathBuf> {
 /// The data directory for a development (`debug`) or release build.
 pub fn data_dir_resolve(env: &DataDirEnv, debug: bool) -> Result<PathBuf, ErrorReport> {
     let given = env
-        .shuhari_data_dir
+        .akone_data_dir
         .as_ref()
         .filter(|value| !value.is_empty());
     match given {
@@ -129,7 +129,7 @@ pub fn data_dir_resolve(env: &DataDirEnv, debug: bool) -> Result<PathBuf, ErrorR
     }
 }
 
-/// The directory a release build uses when `SHUHARI_DATA_DIR` is not set.
+/// The directory a release build uses when `AKONE_DATA_DIR` is not set.
 fn data_dir_real(env: &DataDirEnv) -> Result<PathBuf, ErrorReport> {
     data_dir_default(env, &DataDirNames::of(DATA_DIR_NAME))
 }
@@ -192,7 +192,7 @@ fn dir_holds_store(dir: &Path) -> Result<bool, ErrorReport> {
     }
 }
 
-/// The directory a release build uses when `SHUHARI_DATA_DIR` is not set, under the folder names `names`.
+/// The directory a release build uses when `AKONE_DATA_DIR` is not set, under the folder names `names`.
 #[cfg(windows)]
 fn data_dir_default(env: &DataDirEnv, names: &DataDirNames) -> Result<PathBuf, ErrorReport> {
     env.local_app_data
@@ -208,7 +208,7 @@ fn data_dir_default(env: &DataDirEnv, names: &DataDirNames) -> Result<PathBuf, E
         })
 }
 
-/// The directory a release build uses when `SHUHARI_DATA_DIR` is not set, under the folder names `names`.
+/// The directory a release build uses when `AKONE_DATA_DIR` is not set, under the folder names `names`.
 #[cfg(not(windows))]
 fn data_dir_default(env: &DataDirEnv, names: &DataDirNames) -> Result<PathBuf, ErrorReport> {
     if let Some(xdg) = path_absolute(&env.xdg_data_home) {
@@ -284,9 +284,9 @@ mod tests {
     use super::*;
 
     #[cfg(not(windows))]
-    fn env(shuhari: Option<&str>, xdg: Option<&str>, home: Option<&str>) -> DataDirEnv {
+    fn env(akone: Option<&str>, xdg: Option<&str>, home: Option<&str>) -> DataDirEnv {
         DataDirEnv {
-            shuhari_data_dir: shuhari.map(OsString::from),
+            akone_data_dir: akone.map(OsString::from),
             xdg_data_home: xdg.map(OsString::from),
             home: home.map(OsString::from),
             ..DataDirEnv::default()
@@ -294,9 +294,9 @@ mod tests {
     }
 
     #[cfg(windows)]
-    fn env_windows(shuhari: Option<&str>, local: Option<&Path>) -> DataDirEnv {
+    fn env_windows(akone: Option<&str>, local: Option<&Path>) -> DataDirEnv {
         DataDirEnv {
-            shuhari_data_dir: shuhari.map(OsString::from),
+            akone_data_dir: akone.map(OsString::from),
             // Read on Unix only: never the real directory on Windows.
             xdg_data_home: Some(OsString::from(r"C:\xdg")),
             home: Some(OsString::from(r"C:\home")),

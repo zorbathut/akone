@@ -2,29 +2,47 @@
 
 use std::ffi::OsString;
 
+use crate::NAMES_RETIRED;
 use crate::error::{Error, ErrorUser};
 
-/// The prefix of the environment variables the programs read.
-const ENV_PREFIX: &str = "SHUHARI_";
+/// The prefix of the environment variables the programs read. Each is read by its exact name, which on Windows the system looks up without regard to case, as Windows compares variable names.
+const ENV_PREFIX: &str = "AKONE_";
 
-/// The prefix the programs' environment variables had before the rename from Ezber. Every variable so named is refused at start, not ignored: an ignored `EZBER_DATA_DIR` would open the real store, which a release build syncs.
-const ENV_PREFIX_RETIRED: &str = "EZBER_";
-
-/// Refuses an environment (the names of its variables, as `std::env::vars_os` gives them) that sets any variable named with `ENV_PREFIX_RETIRED`, naming the first by name and the variable that replaces it.
+/// Refuses an environment (the names of its variables, as `std::env::vars_os` gives them) that sets any variable named with the prefix of one of the program's earlier names (`NAMES_RETIRED`: `SHUHARI_`, `EZBER_`), naming the first by name and the variable that replaces it. Such a variable is refused at start, not ignored: an ignored `SHUHARI_DATA_DIR` would open the real store, which a release build syncs. On Windows names are compared without regard to case, as Windows compares them.
 pub fn env_retired_check(names: impl IntoIterator<Item = OsString>) -> Result<(), Error> {
-    let mut retired: Vec<String> = names
+    env_retired_find(names, cfg!(windows))
+}
+
+/// `env_retired_check`, comparing names without regard to ASCII case when `case_ignored`.
+fn env_retired_find(
+    names: impl IntoIterator<Item = OsString>,
+    case_ignored: bool,
+) -> Result<(), Error> {
+    let prefixes: Vec<String> = NAMES_RETIRED
+        .iter()
+        .map(|name| format!("{}_", name.to_ascii_uppercase()))
+        .collect();
+    let mut retired: Vec<(String, usize)> = names
         .into_iter()
-        .filter(|name| {
-            name.as_encoded_bytes()
-                .starts_with(ENV_PREFIX_RETIRED.as_bytes())
+        .filter_map(|name| {
+            let bytes = name.as_encoded_bytes();
+            let prefix = prefixes.iter().find(|prefix| {
+                bytes.get(..prefix.len()).is_some_and(|start| {
+                    if case_ignored {
+                        start.eq_ignore_ascii_case(prefix.as_bytes())
+                    } else {
+                        start == prefix.as_bytes()
+                    }
+                })
+            })?;
+            Some((name.to_string_lossy().into_owned(), prefix.len()))
         })
-        .map(|name| name.to_string_lossy().into_owned())
         .collect();
     retired.sort();
     match retired.into_iter().next() {
         None => Ok(()),
-        Some(name) => Err(ErrorUser::EnvRetired {
-            replacement: format!("{ENV_PREFIX}{}", &name[ENV_PREFIX_RETIRED.len()..]),
+        Some((name, prefix_len)) => Err(ErrorUser::EnvRetired {
+            replacement: format!("{ENV_PREFIX}{}", &name[prefix_len..]),
             name,
         }
         .into()),
@@ -57,18 +75,72 @@ pub(crate) fn random_id(random: &mut dyn Random) -> String {
 mod tests {
     use super::*;
 
+    fn names(names: &[&str]) -> Vec<OsString> {
+        names.iter().map(OsString::from).collect()
+    }
+
+    /// The name refused and its replacement, or None.
+    fn refused(given: &[&str], case_ignored: bool) -> Option<(String, String)> {
+        match env_retired_find(names(given), case_ignored) {
+            Ok(()) => None,
+            Err(Error::User(ErrorUser::EnvRetired { name, replacement })) => {
+                Some((name, replacement))
+            }
+            Err(error) => panic!("{given:?}: {error}"),
+        }
+    }
+
     #[test]
-    fn a_variable_of_the_name_before_the_rename_is_refused_naming_its_replacement() {
-        let names = |names: &[&str]| names.iter().map(OsString::from).collect::<Vec<_>>();
-        assert!(env_retired_check(names(&["HOME", "SHUHARI_DATA_DIR", "XEZBER_X"])).is_ok());
-        let Err(Error::User(ErrorUser::EnvRetired { name, replacement })) =
-            env_retired_check(names(&["HOME", "EZBER_SYNC_ALLOW", "EZBER_DATA_DIR"]))
-        else {
-            panic!("refused");
-        };
-        assert_eq!(
-            (name.as_str(), replacement.as_str()),
-            ("EZBER_DATA_DIR", "SHUHARI_DATA_DIR")
-        );
+    fn a_variable_of_an_earlier_name_is_refused_naming_its_replacement() {
+        for case_ignored in [false, true] {
+            assert_eq!(
+                refused(
+                    &["HOME", "AKONE_DATA_DIR", "XEZBER_X", "XSHUHARI_X", "EZBER"],
+                    case_ignored
+                ),
+                None
+            );
+            for (given, expected) in [
+                (
+                    &["HOME", "EZBER_SYNC_ALLOW", "EZBER_DATA_DIR"][..],
+                    ("EZBER_DATA_DIR", "AKONE_DATA_DIR"),
+                ),
+                (
+                    &["SHUHARI_SYNC_ALLOW", "AKONE_DATA_DIR"],
+                    ("SHUHARI_SYNC_ALLOW", "AKONE_SYNC_ALLOW"),
+                ),
+                (
+                    &["SHUHARI_DATA_DIR", "EZBER_DATA_DIR"],
+                    ("EZBER_DATA_DIR", "AKONE_DATA_DIR"),
+                ),
+            ] {
+                assert_eq!(
+                    refused(given, case_ignored),
+                    Some((expected.0.to_string(), expected.1.to_string())),
+                    "{given:?}"
+                );
+            }
+        }
+    }
+
+    /// On Windows, where `Shuhari_Data_Dir` is the variable `SHUHARI_DATA_DIR`, names are refused in any case; elsewhere only as the programs ever read them.
+    #[test]
+    fn a_variable_of_an_earlier_name_is_refused_in_any_case_where_case_is_ignored() {
+        for given in ["Shuhari_Data_Dir", "ezber_sync_allow"] {
+            assert_eq!(refused(&[given], false), None, "{given}");
+            let (name, replacement) = refused(&[given], true).expect(given);
+            assert_eq!(name, given);
+            assert!(
+                replacement.starts_with(ENV_PREFIX)
+                    && replacement[ENV_PREFIX.len()..] == given[given.find('_').unwrap() + 1..],
+                "{replacement}"
+            );
+        }
+    }
+
+    #[test]
+    fn this_platform_ignores_case_only_on_windows() {
+        let ignored = env_retired_check(names(&["Shuhari_Data_Dir"])).is_err();
+        assert_eq!(ignored, cfg!(windows));
     }
 }

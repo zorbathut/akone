@@ -31,37 +31,37 @@ fn the_scene_holds_one_more_new_card_than_the_review_deck() {
     assert_eq!(new(&scene), new(&AnkiFixture::review_deck()) + 1);
 }
 
-/// Writes the scene's collection to `collection.anki2` in `SHUHARI_SELFDRIVE_SCENE_OUT`: `SHUHARI_SELFDRIVE_SCENE_OUT=<dir> cargo test -p akone-app --test selfdrive_scene -- --ignored`. Then import it with `akone-cli`, hand over deck 1700000000001 and load a model (which may build the efficiency table into the index; the scripts do not depend on it).
+/// Writes the scene's collection to `collection.anki2` in `AKONE_SELFDRIVE_SCENE_OUT`: `AKONE_SELFDRIVE_SCENE_OUT=<dir> cargo test -p akone-app --test selfdrive_scene -- --ignored`. Then import it with `akone-cli`, hand over deck 1700000000001 and load a model (which may build the efficiency table into the index; the scripts do not depend on it).
 #[test]
 #[ignore = "writes the self-drive scene where it is asked to"]
 fn selfdrive_scene_write() {
     let out = std::path::PathBuf::from(
-        std::env::var("SHUHARI_SELFDRIVE_SCENE_OUT")
-            .expect("set SHUHARI_SELFDRIVE_SCENE_OUT to a directory"),
+        std::env::var("AKONE_SELFDRIVE_SCENE_OUT")
+            .expect("set AKONE_SELFDRIVE_SCENE_OUT to a directory"),
     );
     std::fs::create_dir_all(&out).unwrap();
     selfdrive_scene().write(&out.join("collection.anki2"));
 }
 
-/// Writes the `indicator` script's scene likewise: `SHUHARI_SELFDRIVE_SCENE_OUT=<dir> cargo test -p akone-app --test selfdrive_scene -- --ignored selfdrive_scene_indicator_write`.
+/// Writes the `indicator` script's scene likewise: `AKONE_SELFDRIVE_SCENE_OUT=<dir> cargo test -p akone-app --test selfdrive_scene -- --ignored selfdrive_scene_indicator_write`.
 #[test]
 #[ignore = "writes the self-drive scene where it is asked to"]
 fn selfdrive_scene_indicator_write() {
     let out = std::path::PathBuf::from(
-        std::env::var("SHUHARI_SELFDRIVE_SCENE_OUT")
-            .expect("set SHUHARI_SELFDRIVE_SCENE_OUT to a directory"),
+        std::env::var("AKONE_SELFDRIVE_SCENE_OUT")
+            .expect("set AKONE_SELFDRIVE_SCENE_OUT to a directory"),
     );
     std::fs::create_dir_all(&out).unwrap();
     selfdrive_scene_on(AnkiFixture::review_deck_wide(40)).write(&out.join("collection.anki2"));
 }
 
-/// Writes the `fit` and `autofit` scripts' scene likewise: the review deck's collection with the history of 60 more cards, enough for a fit that trains: `SHUHARI_SELFDRIVE_SCENE_OUT=<dir> cargo test -p akone-app --test selfdrive_scene -- --ignored selfdrive_scene_fit_write`. For `fit`, import it, hand over deck 1700000000001 and put the library's defaults in use (`akone-cli model-default`); for `autofit`, import it and hand the deck over only.
+/// Writes the `fit` and `autofit` scripts' scene likewise: the review deck's collection with the history of 60 more cards, enough for a fit that trains: `AKONE_SELFDRIVE_SCENE_OUT=<dir> cargo test -p akone-app --test selfdrive_scene -- --ignored selfdrive_scene_fit_write`. For `fit`, import it, hand over deck 1700000000001 and put the library's defaults in use (`akone-cli model-default`); for `autofit`, import it and hand the deck over only.
 #[test]
 #[ignore = "writes the self-drive scene where it is asked to"]
 fn selfdrive_scene_fit_write() {
     let out = std::path::PathBuf::from(
-        std::env::var("SHUHARI_SELFDRIVE_SCENE_OUT")
-            .expect("set SHUHARI_SELFDRIVE_SCENE_OUT to a directory"),
+        std::env::var("AKONE_SELFDRIVE_SCENE_OUT")
+            .expect("set AKONE_SELFDRIVE_SCENE_OUT to a directory"),
     );
     std::fs::create_dir_all(&out).unwrap();
     selfdrive_scene_on(AnkiFixture::trainable()).write(&out.join("collection.anki2"));
@@ -102,13 +102,13 @@ fn the_deck_scene_s_package_lacks_one_card_of_the_scene_and_adds_two() {
     assert_eq!(package.difference(&scene).count(), 2);
 }
 
-/// Writes the `deck` script's scene likewise, into `collection.anki2` (the `stage4` scene) and `deck.apkg` (its Turkish deck exported, one card left out and two added): `SHUHARI_SELFDRIVE_SCENE_OUT=<dir> cargo test -p akone-app --test selfdrive_scene -- --ignored selfdrive_scene_deck_write`. `scripts/selfdrive-deck.sh` writes it, imports the collection with `akone-cli` and hands deck 1700000000001 over.
+/// Writes the `deck` script's scene likewise, into `collection.anki2` (the `stage4` scene) and `deck.apkg` (its Turkish deck exported, one card left out and two added): `AKONE_SELFDRIVE_SCENE_OUT=<dir> cargo test -p akone-app --test selfdrive_scene -- --ignored selfdrive_scene_deck_write`. `scripts/selfdrive-deck.sh` writes it, imports the collection with `akone-cli` and hands deck 1700000000001 over.
 #[test]
 #[ignore = "writes the self-drive scene where it is asked to"]
 fn selfdrive_scene_deck_write() {
     let out = std::path::PathBuf::from(
-        std::env::var("SHUHARI_SELFDRIVE_SCENE_OUT")
-            .expect("set SHUHARI_SELFDRIVE_SCENE_OUT to a directory"),
+        std::env::var("AKONE_SELFDRIVE_SCENE_OUT")
+            .expect("set AKONE_SELFDRIVE_SCENE_OUT to a directory"),
     );
     std::fs::create_dir_all(&out).unwrap();
     selfdrive_scene().write(&out.join("collection.anki2"));
@@ -148,13 +148,13 @@ fn scene_tone() -> Vec<u8> {
     wav
 }
 
-/// Writes the scene for trying sync with media likewise, into `collection.anki2` and its media folder `collection.media`: the `stage4` scene with a picture on every note's front and a sound on the first note's back: `SHUHARI_SELFDRIVE_SCENE_OUT=<dir> cargo test -p akone-app --test selfdrive_scene -- --ignored selfdrive_scene_media_write`. Import it with `akone-cli`, hand over deck 1700000000001 and load a model, then sync it up; a device joining shows the cards with their pictures once the media have arrived.
+/// Writes the scene for trying sync with media likewise, into `collection.anki2` and its media folder `collection.media`: the `stage4` scene with a picture on every note's front and a sound on the first note's back: `AKONE_SELFDRIVE_SCENE_OUT=<dir> cargo test -p akone-app --test selfdrive_scene -- --ignored selfdrive_scene_media_write`. Import it with `akone-cli`, hand over deck 1700000000001 and load a model, then sync it up; a device joining shows the cards with their pictures once the media have arrived.
 #[test]
 #[ignore = "writes the self-drive scene where it is asked to"]
 fn selfdrive_scene_media_write() {
     let out = std::path::PathBuf::from(
-        std::env::var("SHUHARI_SELFDRIVE_SCENE_OUT")
-            .expect("set SHUHARI_SELFDRIVE_SCENE_OUT to a directory"),
+        std::env::var("AKONE_SELFDRIVE_SCENE_OUT")
+            .expect("set AKONE_SELFDRIVE_SCENE_OUT to a directory"),
     );
     let media = out.join("collection.media");
     std::fs::create_dir_all(&media).unwrap();
@@ -296,13 +296,13 @@ fn png_pattern(width: u32, height: u32) -> Vec<u8> {
     png
 }
 
-/// Writes the `browse` script's scene likewise, its picture in the collection's media folder: `SHUHARI_SELFDRIVE_SCENE_OUT=<dir> cargo test -p akone-app --test selfdrive_scene -- --ignored selfdrive_scene_browse_write`. Then import it, hand over deck 1700000000001 and put the library's defaults in use (`scripts/selfdrive-browse.sh` does all of it).
+/// Writes the `browse` script's scene likewise, its picture in the collection's media folder: `AKONE_SELFDRIVE_SCENE_OUT=<dir> cargo test -p akone-app --test selfdrive_scene -- --ignored selfdrive_scene_browse_write`. Then import it, hand over deck 1700000000001 and put the library's defaults in use (`scripts/selfdrive-browse.sh` does all of it).
 #[test]
 #[ignore = "writes the self-drive scene where it is asked to"]
 fn selfdrive_scene_browse_write() {
     let out = std::path::PathBuf::from(
-        std::env::var("SHUHARI_SELFDRIVE_SCENE_OUT")
-            .expect("set SHUHARI_SELFDRIVE_SCENE_OUT to a directory"),
+        std::env::var("AKONE_SELFDRIVE_SCENE_OUT")
+            .expect("set AKONE_SELFDRIVE_SCENE_OUT to a directory"),
     );
     std::fs::create_dir_all(out.join("collection.media")).unwrap();
     selfdrive_scene_browse().write(&out.join("collection.anki2"));
@@ -452,7 +452,7 @@ fn selfdrive_scene_answer(
     }
 }
 
-/// Writes the `stats` script's scene: the collection (`collection.anki2`) and, in `store/`, a store into which it was imported four weeks ago, the Turkish deck and its subdeck handed over and the library's defaults put in use, followed by a sitting a day in Akone since, of 6 to 14 cards the scheduler picks (most of them due; some failed, guessed or stuck), the last an hour ago, so that every chart has both Anki's history and Akone's and more cards come due than were reviewed (a backlog): `SHUHARI_SELFDRIVE_SCENE_OUT=<dir> cargo test -p akone-app --test selfdrive_scene -- --ignored selfdrive_scene_stats_write` (`scripts/selfdrive-stats.sh` runs it). Dated from the moment it runs. The store is never set up to sync.
+/// Writes the `stats` script's scene: the collection (`collection.anki2`) and, in `store/`, a store into which it was imported four weeks ago, the Turkish deck and its subdeck handed over and the library's defaults put in use, followed by a sitting a day in Akone since, of 6 to 14 cards the scheduler picks (most of them due; some failed, guessed or stuck), the last an hour ago, so that every chart has both Anki's history and Akone's and more cards come due than were reviewed (a backlog): `AKONE_SELFDRIVE_SCENE_OUT=<dir> cargo test -p akone-app --test selfdrive_scene -- --ignored selfdrive_scene_stats_write` (`scripts/selfdrive-stats.sh` runs it). Dated from the moment it runs. The store is never set up to sync.
 #[test]
 #[ignore = "writes the self-drive scene where it is asked to"]
 fn selfdrive_scene_stats_write() {
@@ -464,8 +464,8 @@ fn selfdrive_scene_stats_write() {
         ClockManual, SESSION_MEDIA_BASE, frozen_write, store_open_clock,
     };
     let out = std::path::PathBuf::from(
-        std::env::var("SHUHARI_SELFDRIVE_SCENE_OUT")
-            .expect("set SHUHARI_SELFDRIVE_SCENE_OUT to a directory"),
+        std::env::var("AKONE_SELFDRIVE_SCENE_OUT")
+            .expect("set AKONE_SELFDRIVE_SCENE_OUT to a directory"),
     );
     std::fs::create_dir_all(&out).unwrap();
     let now_ms = std::time::SystemTime::now()

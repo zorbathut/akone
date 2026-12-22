@@ -295,17 +295,16 @@ fn store_fixture_v1_session2_loads() {
     session.review_next().unwrap();
 }
 
-/// Wrote the second fixture, once, by hand (`SHUHARI_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session2_write`). Kept as a record of how it was made, updated only to compile; it no longer writes what the fixture holds (see the module documentation).
+/// Wrote the second fixture, once, by hand (`AKONE_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session2_write`). Kept as a record of how it was made, updated only to compile; it no longer writes what the fixture holds (see the module documentation).
 #[test]
 #[ignore]
 fn store_fixture_v1_session2_write() {
     let out = PathBuf::from(
-        std::env::var("SHUHARI_FIXTURE_OUT")
-            .expect("set SHUHARI_FIXTURE_OUT to an empty directory"),
+        std::env::var("AKONE_FIXTURE_OUT").expect("set AKONE_FIXTURE_OUT to an empty directory"),
     );
     assert!(
         dir_names(&out).is_empty(),
-        "SHUHARI_FIXTURE_OUT must be empty or absent"
+        "AKONE_FIXTURE_OUT must be empty or absent"
     );
     let mut fixture = support::AnkiFixture::trainable();
     fixture.notes[0].fields[0] = "kitap <img src=\"gone.png\">".to_string();
@@ -477,17 +476,16 @@ fn store_fixture_v1_session3_loads() {
     session.review_next().unwrap();
 }
 
-/// Wrote the third fixture, once, by hand (`SHUHARI_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session3_write`). Kept as a record of how it was made (see the module documentation).
+/// Wrote the third fixture, once, by hand (`AKONE_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session3_write`). Kept as a record of how it was made (see the module documentation).
 #[test]
 #[ignore]
 fn store_fixture_v1_session3_write() {
     let out = PathBuf::from(
-        std::env::var("SHUHARI_FIXTURE_OUT")
-            .expect("set SHUHARI_FIXTURE_OUT to an empty directory"),
+        std::env::var("AKONE_FIXTURE_OUT").expect("set AKONE_FIXTURE_OUT to an empty directory"),
     );
     assert!(
         dir_names(&out).is_empty(),
-        "SHUHARI_FIXTURE_OUT must be empty or absent"
+        "AKONE_FIXTURE_OUT must be empty or absent"
     );
     let scene = SessionScene::with_fixture(&support::AnkiFixture::trainable());
     let mut session = scene.session_bare();
@@ -684,18 +682,17 @@ fn store_fixture_v1_session4_loads() {
     session.review_next().unwrap();
 }
 
-/// Wrote the fourth fixture, once, by hand (`SHUHARI_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session4_write`). Kept as a record of how it was made (see the module documentation).
+/// Wrote the fourth fixture, once, by hand (`AKONE_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session4_write`). Kept as a record of how it was made (see the module documentation).
 #[test]
 #[ignore]
 fn store_fixture_v1_session4_write() {
     use akone_core::settings::SettingsChange;
     let out = PathBuf::from(
-        std::env::var("SHUHARI_FIXTURE_OUT")
-            .expect("set SHUHARI_FIXTURE_OUT to an empty directory"),
+        std::env::var("AKONE_FIXTURE_OUT").expect("set AKONE_FIXTURE_OUT to an empty directory"),
     );
     assert!(
         dir_names(&out).is_empty(),
-        "SHUHARI_FIXTURE_OUT must be empty or absent"
+        "AKONE_FIXTURE_OUT must be empty or absent"
     );
     let scene = SessionScene::with_fixture(&support::AnkiFixture::trainable());
     let mut session = scene.session_bare();
@@ -897,19 +894,18 @@ fn store_fixture_v1_session5_loads() {
     session.review_next().unwrap();
 }
 
-/// Wrote the fifth fixture, once, by hand (`SHUHARI_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session5_write`). Kept as a record of how it was made, updated only to compile; it no longer writes what the fixture holds (see the module documentation).
+/// Wrote the fifth fixture, once, by hand (`AKONE_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session5_write`). Kept as a record of how it was made, updated only to compile; it no longer writes what the fixture holds (see the module documentation).
 #[test]
 #[ignore]
 fn store_fixture_v1_session5_write() {
     use akone_core::event::EventSchedulerReason;
     use akone_core::scheduler::SCHEDULER_LAPSE_RETURN_MS;
     let out = PathBuf::from(
-        std::env::var("SHUHARI_FIXTURE_OUT")
-            .expect("set SHUHARI_FIXTURE_OUT to an empty directory"),
+        std::env::var("AKONE_FIXTURE_OUT").expect("set AKONE_FIXTURE_OUT to an empty directory"),
     );
     assert!(
         dir_names(&out).is_empty(),
-        "SHUHARI_FIXTURE_OUT must be empty or absent"
+        "AKONE_FIXTURE_OUT must be empty or absent"
     );
     let scene = SessionScene::new();
     let mut session = scene.session();
@@ -1186,7 +1182,7 @@ fn store_fixture_v1_session6_loads() {
     session.review_next().unwrap();
 }
 
-/// Wrote the sixth fixture, once, by hand (`SHUHARI_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session6_write`). Kept as a record of how it was made (see the module documentation).
+/// Wrote the sixth fixture, once, by hand (`AKONE_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session6_write`). Kept as a record of how it was made (see the module documentation).
 #[test]
 #[ignore]
 fn store_fixture_v1_session6_write() {
@@ -1194,12 +1190,11 @@ fn store_fixture_v1_session6_write() {
     use akone_core::scheduler::SchedulerConfirmArm;
     use akone_core::settings::SettingsChange;
     let out = PathBuf::from(
-        std::env::var("SHUHARI_FIXTURE_OUT")
-            .expect("set SHUHARI_FIXTURE_OUT to an empty directory"),
+        std::env::var("AKONE_FIXTURE_OUT").expect("set AKONE_FIXTURE_OUT to an empty directory"),
     );
     assert!(
         dir_names(&out).is_empty(),
-        "SHUHARI_FIXTURE_OUT must be empty or absent"
+        "AKONE_FIXTURE_OUT must be empty or absent"
     );
     let mut fixture = support::AnkiFixture::review_deck();
     fixture
@@ -1552,19 +1547,18 @@ fn store_fixture_v1_session7_loads() {
     session.review_next().unwrap();
 }
 
-/// Wrote the seventh fixture, once, by hand (`SHUHARI_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session7_write`). Kept as a record of how it was made (see the module documentation).
+/// Wrote the seventh fixture, once, by hand (`AKONE_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session7_write`). Kept as a record of how it was made (see the module documentation).
 #[test]
 #[ignore]
 fn store_fixture_v1_session7_write() {
     use akone_core::event::{EventIndicatorLevel, EventSchedulerReason};
     use akone_core::settings::SettingsChange;
     let out = PathBuf::from(
-        std::env::var("SHUHARI_FIXTURE_OUT")
-            .expect("set SHUHARI_FIXTURE_OUT to an empty directory"),
+        std::env::var("AKONE_FIXTURE_OUT").expect("set AKONE_FIXTURE_OUT to an empty directory"),
     );
     assert!(
         dir_names(&out).is_empty(),
-        "SHUHARI_FIXTURE_OUT must be empty or absent"
+        "AKONE_FIXTURE_OUT must be empty or absent"
     );
     let scene = SessionScene::with_fixture(&support::AnkiFixture::review_deck_wide(40));
     let mut session = scene.session();
@@ -1746,19 +1740,18 @@ fn store_fixture_v1_session8_loads() {
     session.review_next().unwrap();
 }
 
-/// Wrote the eighth fixture, once, by hand (`SHUHARI_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session8_write`). Kept as a record of how it was made (see the module documentation).
+/// Wrote the eighth fixture, once, by hand (`AKONE_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session8_write`). Kept as a record of how it was made (see the module documentation).
 #[test]
 #[ignore]
 fn store_fixture_v1_session8_write() {
     use akone_core::event::{EventIndicatorReference, EventSchedulerReason};
     use akone_core::settings::SettingsChange;
     let out = PathBuf::from(
-        std::env::var("SHUHARI_FIXTURE_OUT")
-            .expect("set SHUHARI_FIXTURE_OUT to an empty directory"),
+        std::env::var("AKONE_FIXTURE_OUT").expect("set AKONE_FIXTURE_OUT to an empty directory"),
     );
     assert!(
         dir_names(&out).is_empty(),
-        "SHUHARI_FIXTURE_OUT must be empty or absent"
+        "AKONE_FIXTURE_OUT must be empty or absent"
     );
     let scene = SessionScene::with_fixture(&support::AnkiFixture::review_deck_wide(40));
     let mut session = scene.session();
@@ -1922,7 +1915,7 @@ fn store_fixture_v1_session9_loads() {
     session.review_next().unwrap();
 }
 
-/// Wrote the ninth fixture, once, by hand (`SHUHARI_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session9_write`). Kept as a record of how it was made (see the module documentation).
+/// Wrote the ninth fixture, once, by hand (`AKONE_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session9_write`). Kept as a record of how it was made (see the module documentation).
 #[test]
 #[ignore]
 fn store_fixture_v1_session9_write() {
@@ -1930,12 +1923,11 @@ fn store_fixture_v1_session9_write() {
     use akone_core::scheduler::SchedulerChoice;
     use akone_core::settings::SettingsChange;
     let out = PathBuf::from(
-        std::env::var("SHUHARI_FIXTURE_OUT")
-            .expect("set SHUHARI_FIXTURE_OUT to an empty directory"),
+        std::env::var("AKONE_FIXTURE_OUT").expect("set AKONE_FIXTURE_OUT to an empty directory"),
     );
     assert!(
         dir_names(&out).is_empty(),
-        "SHUHARI_FIXTURE_OUT must be empty or absent"
+        "AKONE_FIXTURE_OUT must be empty or absent"
     );
     let scene = SessionScene::with_fixture(&support::AnkiFixture::review_deck_wide(12));
     let mut session = scene.session();
@@ -2187,18 +2179,17 @@ fn store_fixture_v1_session10_loads() {
     session.review_next().unwrap();
 }
 
-/// Wrote the tenth fixture, once, by hand (`SHUHARI_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session10_write`). Kept as a record of how it was made (see the module documentation).
+/// Wrote the tenth fixture, once, by hand (`AKONE_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session10_write`). Kept as a record of how it was made (see the module documentation).
 #[test]
 #[ignore]
 fn store_fixture_v1_session10_write() {
     use akone_core::event::EventSchedulerReason;
     let out = PathBuf::from(
-        std::env::var("SHUHARI_FIXTURE_OUT")
-            .expect("set SHUHARI_FIXTURE_OUT to an empty directory"),
+        std::env::var("AKONE_FIXTURE_OUT").expect("set AKONE_FIXTURE_OUT to an empty directory"),
     );
     assert!(
         dir_names(&out).is_empty(),
-        "SHUHARI_FIXTURE_OUT must be empty or absent"
+        "AKONE_FIXTURE_OUT must be empty or absent"
     );
     let scene = SessionScene::with_fixture(&support::early_sitting_fixture());
     let mut session = scene.session();
@@ -2354,18 +2345,17 @@ fn store_fixture_v1_session11_loads() {
     session.review_next().unwrap();
 }
 
-/// Wrote the eleventh fixture, once, by hand (`SHUHARI_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session11_write`). Kept as a record of how it was made (see the module documentation).
+/// Wrote the eleventh fixture, once, by hand (`AKONE_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session11_write`). Kept as a record of how it was made (see the module documentation).
 #[test]
 #[ignore]
 fn store_fixture_v1_session11_write() {
     use akone_core::event::{EventIndicatorLevel, EventSchedulerReason};
     let out = PathBuf::from(
-        std::env::var("SHUHARI_FIXTURE_OUT")
-            .expect("set SHUHARI_FIXTURE_OUT to an empty directory"),
+        std::env::var("AKONE_FIXTURE_OUT").expect("set AKONE_FIXTURE_OUT to an empty directory"),
     );
     assert!(
         dir_names(&out).is_empty(),
-        "SHUHARI_FIXTURE_OUT must be empty or absent"
+        "AKONE_FIXTURE_OUT must be empty or absent"
     );
     let scene = SessionScene::with_fixture(&support::minimum_sitting_fixture());
     let mut session = scene.session();
@@ -2464,19 +2454,18 @@ fn store_fixture_v1_session12_loads() {
     assert_eq!(rebuilt.len(), 2);
 }
 
-/// Wrote the twelfth fixture, once, by hand (`SHUHARI_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session12_write`). Kept as a record of how it was made (see the module documentation).
+/// Wrote the twelfth fixture, once, by hand (`AKONE_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session12_write`). Kept as a record of how it was made (see the module documentation).
 #[test]
 #[ignore]
 fn store_fixture_v1_session12_write() {
     use akone_core::model_source::ModelFitRequest;
     use akone_core::session::SessionFitStored;
     let out = PathBuf::from(
-        std::env::var("SHUHARI_FIXTURE_OUT")
-            .expect("set SHUHARI_FIXTURE_OUT to an empty directory"),
+        std::env::var("AKONE_FIXTURE_OUT").expect("set AKONE_FIXTURE_OUT to an empty directory"),
     );
     assert!(
         dir_names(&out).is_empty(),
-        "SHUHARI_FIXTURE_OUT must be empty or absent"
+        "AKONE_FIXTURE_OUT must be empty or absent"
     );
     let scene = SessionScene::with_fixture(&support::AnkiFixture::trainable());
     let mut session = scene.session_bare();
@@ -2653,19 +2642,18 @@ fn store_fixture_v1_session13_loads() {
     assert_eq!(rebuilt.len(), records.len());
 }
 
-/// Wrote the thirteenth fixture, once, by hand (`SHUHARI_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session13_write`). Kept as a record of how it was made (see the module documentation).
+/// Wrote the thirteenth fixture, once, by hand (`AKONE_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session13_write`). Kept as a record of how it was made (see the module documentation).
 #[test]
 #[ignore]
 fn store_fixture_v1_session13_write() {
     use akone_core::scheduler::SCHEDULER_LAPSE_RETURN_MS;
     use akone_core::settings::SettingsChange;
     let out = PathBuf::from(
-        std::env::var("SHUHARI_FIXTURE_OUT")
-            .expect("set SHUHARI_FIXTURE_OUT to an empty directory"),
+        std::env::var("AKONE_FIXTURE_OUT").expect("set AKONE_FIXTURE_OUT to an empty directory"),
     );
     assert!(
         dir_names(&out).is_empty(),
-        "SHUHARI_FIXTURE_OUT must be empty or absent"
+        "AKONE_FIXTURE_OUT must be empty or absent"
     );
     // The plain review deck: the learned card due and two new cards.
     let scene = SessionScene::new();
@@ -2876,7 +2864,7 @@ fn store_fixture_v1_session14_loads() {
     session.review_next().unwrap();
 }
 
-/// Wrote the fourteenth fixture, once, by hand (`SHUHARI_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session14_write`). Kept as a record of how it was made (see the module documentation).
+/// Wrote the fourteenth fixture, once, by hand (`AKONE_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session14_write`). Kept as a record of how it was made (see the module documentation).
 #[test]
 #[ignore]
 fn store_fixture_v1_session14_write() {
@@ -2884,12 +2872,11 @@ fn store_fixture_v1_session14_write() {
     use akone_core::scheduler::{SchedulerOffer, SchedulerReason};
     use akone_core::settings::SettingsChange;
     let out = PathBuf::from(
-        std::env::var("SHUHARI_FIXTURE_OUT")
-            .expect("set SHUHARI_FIXTURE_OUT to an empty directory"),
+        std::env::var("AKONE_FIXTURE_OUT").expect("set AKONE_FIXTURE_OUT to an empty directory"),
     );
     assert!(
         dir_names(&out).is_empty(),
-        "SHUHARI_FIXTURE_OUT must be empty or absent"
+        "AKONE_FIXTURE_OUT must be empty or absent"
     );
     let mut fixture = support::guessable_alike_fixture();
     let scene = SessionScene::with_fixture(&fixture);
@@ -3096,7 +3083,7 @@ fn store_fixture_v1_session15_loads() {
     session.review_next().unwrap();
 }
 
-/// Wrote the fifteenth fixture, once, by hand (`SHUHARI_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session15_write`). Kept as a record of how it was made (see the module documentation).
+/// Wrote the fifteenth fixture, once, by hand (`AKONE_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session15_write`). Kept as a record of how it was made (see the module documentation).
 #[test]
 #[ignore]
 fn store_fixture_v1_session15_write() {
@@ -3104,12 +3091,11 @@ fn store_fixture_v1_session15_write() {
     use akone_core::settings::SettingsChange;
     use support::{DECK_COST_DEAR, DECK_COST_DEAR_NEW_FIRST};
     let out = PathBuf::from(
-        std::env::var("SHUHARI_FIXTURE_OUT")
-            .expect("set SHUHARI_FIXTURE_OUT to an empty directory"),
+        std::env::var("AKONE_FIXTURE_OUT").expect("set AKONE_FIXTURE_OUT to an empty directory"),
     );
     assert!(
         dir_names(&out).is_empty(),
-        "SHUHARI_FIXTURE_OUT must be empty or absent"
+        "AKONE_FIXTURE_OUT must be empty or absent"
     );
     let scene = SessionScene::with_fixture(&support::deck_cost_fixture());
     let mut session = scene.session();
@@ -3286,19 +3272,18 @@ fn store_fixture_v1_session16_loads() {
     session.review_next().unwrap();
 }
 
-/// Wrote the sixteenth fixture, once, by hand (`SHUHARI_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session16_write`). Kept as a record of how it was made (see the module documentation).
+/// Wrote the sixteenth fixture, once, by hand (`AKONE_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_session -- --ignored store_fixture_v1_session16_write`). Kept as a record of how it was made (see the module documentation).
 #[test]
 #[ignore]
 fn store_fixture_v1_session16_write() {
     use akone_core::event::{EventOverlay, EventOverlayWhat, card_id_anki};
     use support::REVIEW_CARD_NEW_LATE;
     let out = PathBuf::from(
-        std::env::var("SHUHARI_FIXTURE_OUT")
-            .expect("set SHUHARI_FIXTURE_OUT to an empty directory"),
+        std::env::var("AKONE_FIXTURE_OUT").expect("set AKONE_FIXTURE_OUT to an empty directory"),
     );
     assert!(
         dir_names(&out).is_empty(),
-        "SHUHARI_FIXTURE_OUT must be empty or absent"
+        "AKONE_FIXTURE_OUT must be empty or absent"
     );
     let scene = SessionScene::new();
     let mut session = scene.session();

@@ -9,7 +9,7 @@ use rusqlite::Connection;
 use support::{Scene, store_open, store_open_mode};
 
 /// Set for the child process of `store_log_under_an_earlier_name_with_a_hot_journal_is_rolled_back_at_open`: the log it writes to.
-const HOT_JOURNAL_CHILD_ENV: &str = "SHUHARI_TEST_HOT_JOURNAL_CHILD";
+const HOT_JOURNAL_CHILD_ENV: &str = "AKONE_TEST_HOT_JOURNAL_CHILD";
 
 /// A writer of an old build killed mid-transaction leaves a rollback journal beside its log, `shuhari.db` or `ezber.db`, and half its changes in it; a rename of the log a crash then cut short may have moved the journal ahead of the log, to a newer name (a Shuhari build's from Ezber's, or this build's own). Opening the store renames both, and SQLite rolls the change back under the new name.
 #[test]

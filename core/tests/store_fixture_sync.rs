@@ -185,17 +185,16 @@ fn review(device: &mut SyncDevice, grade: Grade) -> String {
     event.event_id
 }
 
-/// Writes the first sync fixture. Run once, by hand, when the fixture was first made: `SHUHARI_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_sync -- --ignored store_fixture_v2_sync1_write`. Never rerun it to "update" the checked-in fixture.
+/// Writes the first sync fixture. Run once, by hand, when the fixture was first made: `AKONE_FIXTURE_OUT=<dir> cargo test -p akone-core --test store_fixture_sync -- --ignored store_fixture_v2_sync1_write`. Never rerun it to "update" the checked-in fixture.
 #[test]
 #[ignore]
 fn store_fixture_v2_sync1_write() {
     let out = PathBuf::from(
-        std::env::var("SHUHARI_FIXTURE_OUT")
-            .expect("set SHUHARI_FIXTURE_OUT to an empty directory"),
+        std::env::var("AKONE_FIXTURE_OUT").expect("set AKONE_FIXTURE_OUT to an empty directory"),
     );
     assert!(
         dir_names(&out).is_empty(),
-        "SHUHARI_FIXTURE_OUT must be empty or absent"
+        "AKONE_FIXTURE_OUT must be empty or absent"
     );
     let scene = SessionScene::with_fixture(&AnkiFixture::review_deck());
     let mut mailbox = Mailbox::new(MAILBOX);
