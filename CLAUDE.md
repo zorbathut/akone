@@ -59,15 +59,15 @@ DESIGN.md section 18 is the design, written before sync was encrypted on the dev
 
 **A copy of a store set up to sync carries its credentials and the account's key (`sync.json`) and its device id**, and syncs as the original: whatever the copy holds, scripted reviews included, would go into the real log on the real server. So a development build of the app (every self-drive build among them) syncs only when `AKONE_SYNC_ALLOW=1` is set for that run, and Home says so when it does not; the self-drive `sync` script also refuses a store already set up to sync. A release build always syncs. `akone-cli sync` on a copy would likewise sync as the original; it runs only when asked, so never run it on a scratch copy of a synced store (remove the copy's `sync.json` first).
 
-Reference material is kept outside this repository, in the sibling directory `../shuhari-reference/`. It is not checked in anywhere: it is large, third-party, or private. A checkout on another machine will not have it.
+Reference material is kept outside this repository, in the sibling directory `../akone-reference/`. It is not checked in anywhere: it is large, third-party, or private. A checkout on another machine will not have it.
 
-A path beginning `corpus/` names the same relative path in both trees. The index files above live in this repository, and `../shuhari-reference/corpus/` holds symlinks to them so they sit beside the files they describe. Everything else under `corpus/`, and everything under `personal/`, exists only in the reference tree.
+A path beginning `corpus/` names the same relative path in both trees. The index files above live in this repository, and `../akone-reference/corpus/` holds symlinks to them so they sit beside the files they describe. Everything else under `corpus/`, and everything under `personal/`, exists only in the reference tree.
 
-- `../shuhari-reference/corpus/src/` — cloned source of Anki and other SRS projects. Read-only reference: don't build or execute code from here without a specific reason.
-- `../shuhari-reference/corpus/papers/` — research papers, organized by topic subdirectory.
-- `../shuhari-reference/corpus/data/` — datasets (or, for large ones, a record of where to get them).
-- `../shuhari-reference/personal/` — the owner's own Anki collection snapshot and browser visit timestamps. Private. See its `README.md`.
-- `../shuhari-reference/.venv-hf/` and `.hf-home/` — the Hugging Face CLI used to fetch gated datasets, and its auth token. Never copy the token into this repository.
+- `../akone-reference/corpus/src/` — cloned source of Anki and other SRS projects. Read-only reference: don't build or execute code from here without a specific reason.
+- `../akone-reference/corpus/papers/` — research papers, organized by topic subdirectory.
+- `../akone-reference/corpus/data/` — datasets (or, for large ones, a record of where to get them).
+- `../akone-reference/personal/` — the owner's own Anki collection snapshot and browser visit timestamps. Private. See its `README.md`.
+- `../akone-reference/.venv-hf/` and `.hf-home/` — the Hugging Face CLI used to fetch gated datasets, and its auth token. Never copy the token into this repository.
 
 ## Windows
 
