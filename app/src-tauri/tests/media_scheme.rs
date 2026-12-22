@@ -1,11 +1,11 @@
 //! The media scheme handler against a real import: a URL naming a name's stored content maps to that file, everything else is refused, and every response carries the CORS header the page's sound fetches need.
 
+use akone_app_lib::media_scheme::{
+    MEDIA_BASE_HTTP, MEDIA_BASE_URL, MEDIA_BASE_WEBKIT, media_request_url, media_respond,
+};
 use akone_core::media::MediaResolver;
 use akone_core::template::MediaBase;
 use akone_core::test_support::SessionScene;
-use shuhari_app::media_scheme::{
-    MEDIA_BASE_HTTP, MEDIA_BASE_URL, MEDIA_BASE_WEBKIT, media_request_url, media_respond,
-};
 use tauri::http::{Method, Request, Response, StatusCode, header};
 
 fn resolver(scene: &SessionScene) -> MediaResolver {

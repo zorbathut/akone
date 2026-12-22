@@ -7,7 +7,7 @@ license = "MIT"
 publish = false
 
 [lib]
-name = "shuhari_app"
+name = "akone_app_lib"
 # The Android app loads the shell as a shared library (`run_android`).
 crate-type = ["cdylib", "rlib"]
 

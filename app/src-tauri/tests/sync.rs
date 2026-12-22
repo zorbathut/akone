@@ -1,4 +1,4 @@
-//! The app's syncing (`shuhari_app::sync_run`) against a real server on a loopback port: rounds and sendings on threads of their own, never holding the session while they wait on the server; one round at a time; sending after answers held to its pace, and after every other write on Home at once; an interrupted round taken as normal; the refit that waits for a round; the media of an import received served at once; two app states ending alike; joining the account and changing its password off the command's thread; nothing running while the password must be entered again; records no device could have written counted; nothing secret in what the app shows or logs.
+//! The app's syncing (`akone_app_lib::sync_run`) against a real server on a loopback port: rounds and sendings on threads of their own, never holding the session while they wait on the server; one round at a time; sending after answers held to its pace, and after every other write on Home at once; an interrupted round taken as normal; the refit that waits for a round; the media of an import received served at once; two app states ending alike; joining the account and changing its password off the command's thread; nothing running while the password must be entered again; records no device could have written counted; nothing secret in what the app shows or logs.
 
 use std::num::NonZeroUsize;
 use std::path::Path;
@@ -7,6 +7,19 @@ use std::sync::mpsc::channel;
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
+use akone_app_lib::app_state::{AppState, BACKUP_EVERY_WRITES};
+use akone_app_lib::commands;
+use akone_app_lib::dto::{
+    DeckHandoverRequest, DeckImportPreview, DeckImportPreviewRequest, DeckImportRun,
+    DeckImportRunRequest, ErrorKind, ErrorReport, ImportRunRequest, ModelFitOutcome, ModelFitRun,
+    RevealButton, ReviewAbandonRequest, ReviewAbandoned, ReviewCorrectRequest, ReviewGradeRequest,
+    ReviewNext, ReviewRevealRequest, ReviewShownRequest, SettingsSetRequest, SyncAccount,
+    SyncConfigState, SyncJoined, SyncLast, SyncOff, SyncPasswordChangeRequest, SyncRoundPhase,
+    SyncSetupRequest, SyncState, SyncWarning,
+};
+use akone_app_lib::media_scheme::{MEDIA_BASE_URL, media_respond};
+use akone_app_lib::model_fit_run::ModelFitRunner;
+use akone_app_lib::sync_run::{SYNC_PUSH_AFTER_ANSWER_MIN_MS, SyncAllowance, SyncRemoteOpen};
 use akone_core::event_ledger::events_fold_order;
 use akone_core::model::{ModelError, ModelFit, ModelItems, model_fit};
 use akone_core::store_event::EventWire;
@@ -25,19 +38,6 @@ use akone_sync::http::HttpTransport;
 use akone_sync::protocol::protocol_setup_code_canonical;
 use akone_sync::transport::{RecordSealed, SyncTransport};
 use akone_sync::{RemoteInfo, RemotePage, SyncError, SyncRemote};
-use shuhari_app::app_state::{AppState, BACKUP_EVERY_WRITES};
-use shuhari_app::commands;
-use shuhari_app::dto::{
-    DeckHandoverRequest, DeckImportPreview, DeckImportPreviewRequest, DeckImportRun,
-    DeckImportRunRequest, ErrorKind, ErrorReport, ImportRunRequest, ModelFitOutcome, ModelFitRun,
-    RevealButton, ReviewAbandonRequest, ReviewAbandoned, ReviewCorrectRequest, ReviewGradeRequest,
-    ReviewNext, ReviewRevealRequest, ReviewShownRequest, SettingsSetRequest, SyncAccount,
-    SyncConfigState, SyncJoined, SyncLast, SyncOff, SyncPasswordChangeRequest, SyncRoundPhase,
-    SyncSetupRequest, SyncState, SyncWarning,
-};
-use shuhari_app::media_scheme::{MEDIA_BASE_URL, media_respond};
-use shuhari_app::model_fit_run::ModelFitRunner;
-use shuhari_app::sync_run::{SYNC_PUSH_AFTER_ANSWER_MIN_MS, SyncAllowance, SyncRemoteOpen};
 use tauri::http::{Method, Request, StatusCode};
 
 const USER: &str = "owner";
@@ -422,7 +422,10 @@ fn two_app_states_sync_through_the_server_and_the_one_joining_serves_the_media_a
         .url("house.jpg");
     let request = Request::builder()
         .method(Method::GET)
-        .uri(url.replace(MEDIA_BASE_URL, shuhari_app::media_scheme::MEDIA_BASE_WEBKIT))
+        .uri(url.replace(
+            MEDIA_BASE_URL,
+            akone_app_lib::media_scheme::MEDIA_BASE_WEBKIT,
+        ))
         .body(Vec::new())
         .unwrap();
     let response = media_respond(&resolver, phone.media_base(), &request);
@@ -1668,7 +1671,7 @@ fn a_round_that_fails_receiving_keeps_what_its_sending_noticed() {
         state
             .warnings
             .iter()
-            .any(|warning| matches!(warning, shuhari_app::dto::SyncWarning::ClockSkew { .. })),
+            .any(|warning| matches!(warning, akone_app_lib::dto::SyncWarning::ClockSkew { .. })),
         "{:?}",
         state.warnings
     );

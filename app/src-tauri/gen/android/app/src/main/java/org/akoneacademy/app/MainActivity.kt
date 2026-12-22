@@ -1,4 +1,4 @@
-package org.shuhari.app
+package org.akoneacademy.app
 
 import android.os.Bundle
 import android.view.View

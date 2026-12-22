@@ -1,5 +1,5 @@
 {
-  "identifier": "org.shuhari.app",
+  "identifier": "org.akoneacademy.app",
   "bundle": {
     "android": {
       "debugApplicationIdSuffix": ".debug"

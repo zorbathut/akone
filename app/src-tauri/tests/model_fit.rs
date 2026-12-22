@@ -1,10 +1,18 @@
-//! The app's fitting of the model on a worker thread (`shuhari_app::model_fit_run`), with the runner stood in: what it ends in, that only one runs, that it and a table build never compute at once, that an out-of-date fit starts again, that the app fits by itself when a fit is due, and that a fit the app started lands only at Home's reading of the status, with the table for it started at once.
+//! The app's fitting of the model on a worker thread (`akone_app_lib::model_fit_run`), with the runner stood in: what it ends in, that only one runs, that it and a table build never compute at once, that an out-of-date fit starts again, that the app fits by itself when a fit is due, and that a fit the app started lands only at Home's reading of the status, with the table for it started at once.
 
 use akone_core::store::AnkiImportReplace;
 use std::num::NonZeroUsize;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 
+use akone_app_lib::app_state::{AppState, BACKUP_EVERY_WRITES};
+use akone_app_lib::commands;
+use akone_app_lib::dto::{
+    DeckHandoverRequest, ImportRunRequest, ModelFitDue, ModelFitOutcome, ModelFitRun,
+    ModelFitRunRequest,
+};
+use akone_app_lib::efficiency_build::EfficiencyRunner;
+use akone_app_lib::model_fit_run::ModelFitRunner;
 use akone_core::event::{EventBody, EventModelFitRequest, EventRevealButton};
 use akone_core::history::Grade;
 use akone_core::model::{ModelError, ModelFit, ModelItems, model_fit};
@@ -14,14 +22,6 @@ use akone_core::test_support::{
     AnkiFixture, FIXTURE_DECK_TURKISH, Mailbox, RandomFake, SessionScene, SyncDevice,
     mailbox_receive, mailbox_send,
 };
-use shuhari_app::app_state::{AppState, BACKUP_EVERY_WRITES};
-use shuhari_app::commands;
-use shuhari_app::dto::{
-    DeckHandoverRequest, ImportRunRequest, ModelFitDue, ModelFitOutcome, ModelFitRun,
-    ModelFitRunRequest,
-};
-use shuhari_app::efficiency_build::EfficiencyRunner;
-use shuhari_app::model_fit_run::ModelFitRunner;
 
 fn threads() -> NonZeroUsize {
     NonZeroUsize::new(2).unwrap()
@@ -45,7 +45,7 @@ fn runner_trained(log: Arc<Mutex<Vec<&'static str>>>) -> ModelFitRunner {
 fn efficiency_logged(log: Arc<Mutex<Vec<&'static str>>>) -> EfficiencyRunner {
     Arc::new(move |_| {
         log.lock().unwrap().push("table");
-        Err(shuhari_app::dto::ErrorReport::internal("test-table"))
+        Err(akone_app_lib::dto::ErrorReport::internal("test-table"))
     })
 }
 
@@ -76,8 +76,8 @@ fn state_open_backing_up(
         efficiency,
         fit,
         automatic,
-        shuhari_app::sync_run::SyncAllowance::Allowed(
-            shuhari_app::sync_run::sync_remote_open_http(),
+        akone_app_lib::sync_run::SyncAllowance::Allowed(
+            akone_app_lib::sync_run::sync_remote_open_http(),
         ),
     )
     .expect("the app state opens")
@@ -180,10 +180,10 @@ fn an_asked_fit_runs_on_a_worker_and_ends_with_the_fit_adopted() {
 #[test]
 fn a_fit_that_fails_or_panics_ends_as_failed_and_records_nothing() {
     for runner in [
-        Arc::new(|_: &_| Err(shuhari_app::dto::ErrorReport::internal("test-failure")))
+        Arc::new(|_: &_| Err(akone_app_lib::dto::ErrorReport::internal("test-failure")))
             as ModelFitRunner,
         Arc::new(
-            |_: &_| -> Result<akone_core::session::SessionFitRun, shuhari_app::dto::ErrorReport> {
+            |_: &_| -> Result<akone_core::session::SessionFitRun, akone_app_lib::dto::ErrorReport> {
                 panic!("test-panic")
             },
         ) as ModelFitRunner,
@@ -501,7 +501,7 @@ fn a_failed_automatic_fit_is_not_started_again_at_every_reading() {
     let counted = Arc::clone(&calls);
     let runner: ModelFitRunner = Arc::new(move |_| {
         *counted.lock().unwrap() += 1;
-        Err(shuhari_app::dto::ErrorReport::internal("test-failure"))
+        Err(akone_app_lib::dto::ErrorReport::internal("test-failure"))
     });
     let state = state_open(&scene, runner, true, None);
     import(&state, &scene);
@@ -539,7 +539,7 @@ fn a_fit_waits_for_a_table_build_under_way_to_end() {
             table_go_receive.lock().unwrap().recv().unwrap();
         }
         table_log.lock().unwrap().push("table-end");
-        Err(shuhari_app::dto::ErrorReport::internal("test-table"))
+        Err(akone_app_lib::dto::ErrorReport::internal("test-table"))
     });
     let state = state_open(&scene, fit_runner, false, Some(table));
     ready(&state, &scene);

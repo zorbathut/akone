@@ -1,17 +1,8 @@
 //! The command layer against real stores built from synthetic collections: what each command returns and what it appends, without a Tauri runtime.
 
-use akone_core::event::{EventBody, EventReview, card_id_anki};
-use akone_core::session::SessionBrowseJob;
-use akone_core::store_event::EventRecord;
-use akone_core::test_support::{
-    AnkiFixture, FIXTURE_DECK_DEFAULT, FIXTURE_DECK_FILTERED, FIXTURE_DECK_TURKISH, PackageFixture,
-    REVIEW_CARD_LEARNED, REVIEW_CARD_NEW_EARLY, REVIEW_CARD_SUSPENDED, RandomFake, SessionScene,
-    card_turkish, note_basic, turkish_export,
-};
-use serde_json::Value;
-use shuhari_app::app_state::{AppState, BACKUP_EVERY_WRITES};
-use shuhari_app::commands;
-use shuhari_app::dto::{
+use akone_app_lib::app_state::{AppState, BACKUP_EVERY_WRITES};
+use akone_app_lib::commands;
+use akone_app_lib::dto::{
     BrowseAnkiRole, BrowseCardRequest, BrowseReview, BrowseSearchRequest, BrowseState,
     DeckHandoverRequest, DeckImportDeckState, DeckImportPlan, DeckImportPreview,
     DeckImportPreviewRequest, DeckImportRun, DeckImportRunRequest, ErrorKind, ErrorReport,
@@ -21,8 +12,17 @@ use shuhari_app::dto::{
     ReviewNext, ReviewPick, ReviewPrevious, ReviewRevealRequest, ReviewShownRequest,
     SettingsSetRequest, StatsCardCounts, StatsRequest, StatusOutlook,
 };
-use shuhari_app::efficiency_build::{EfficiencyRunner, efficiency_runner_default};
-use shuhari_app::media_scheme::{MEDIA_BASE_URL, MEDIA_BASE_WEBKIT, media_respond};
+use akone_app_lib::efficiency_build::{EfficiencyRunner, efficiency_runner_default};
+use akone_app_lib::media_scheme::{MEDIA_BASE_URL, MEDIA_BASE_WEBKIT, media_respond};
+use akone_core::event::{EventBody, EventReview, card_id_anki};
+use akone_core::session::SessionBrowseJob;
+use akone_core::store_event::EventRecord;
+use akone_core::test_support::{
+    AnkiFixture, FIXTURE_DECK_DEFAULT, FIXTURE_DECK_FILTERED, FIXTURE_DECK_TURKISH, PackageFixture,
+    REVIEW_CARD_LEARNED, REVIEW_CARD_NEW_EARLY, REVIEW_CARD_SUSPENDED, RandomFake, SessionScene,
+    card_turkish, note_basic, turkish_export,
+};
+use serde_json::Value;
 use tauri::http::{Method, Request, StatusCode};
 
 fn state_open(scene: &SessionScene, scripted: bool, backup_every_writes: u32) -> AppState {
@@ -36,15 +36,15 @@ fn state_open(scene: &SessionScene, scripted: bool, backup_every_writes: u32) ->
         None,
         fit_runner_unused(),
         false,
-        shuhari_app::sync_run::SyncAllowance::Allowed(
-            shuhari_app::sync_run::sync_remote_open_http(),
+        akone_app_lib::sync_run::SyncAllowance::Allowed(
+            akone_app_lib::sync_run::sync_remote_open_http(),
         ),
     )
     .expect("the app state opens")
 }
 
 /// A fit runner for tests that start no fit.
-fn fit_runner_unused() -> shuhari_app::model_fit_run::ModelFitRunner {
+fn fit_runner_unused() -> akone_app_lib::model_fit_run::ModelFitRunner {
     std::sync::Arc::new(
         |_| -> Result<akone_core::session::SessionFitRun, ErrorReport> {
             panic!("this test starts no fit")
@@ -197,7 +197,7 @@ fn status_describes_the_import_the_decks_the_model_and_the_outlook() {
         "learned and two new; the suspended card and the unsupported one are not"
     );
     let model = status.model.expect("a model");
-    assert_eq!(model.source, shuhari_app::dto::ModelSource::FrozenFile);
+    assert_eq!(model.source, akone_app_lib::dto::ModelSource::FrozenFile);
     assert!(model.frozen_path.is_some());
     assert_eq!(
         (
@@ -270,7 +270,7 @@ fn status_describes_how_the_model_was_chosen_and_its_fingerprint() {
         .expect("a fit");
     assert!(fitted.adopted);
     let model = commands::status(&state).unwrap().model.expect("a model");
-    assert_eq!(model.source, shuhari_app::dto::ModelSource::Fit);
+    assert_eq!(model.source, akone_app_lib::dto::ModelSource::Fit);
     assert_eq!(model.seed_count, Some(2));
     let chosen = fitted.best.chosen().unwrap();
     assert_eq!(model.seed, Some(chosen.seed));
@@ -1280,7 +1280,7 @@ fn grade_up(state: &AppState, grade: u8) {
 
 #[test]
 fn a_lapse_return_crosses_with_its_reason_and_nothing_says_when_it_comes() {
-    use shuhari_app::dto::ReviewReason;
+    use akone_app_lib::dto::ReviewReason;
     let scene = scene_learned_only();
     let state = state_ready(&scene);
     let due = card(commands::review_next(&state).unwrap());
@@ -1339,7 +1339,7 @@ fn a_lapse_return_crosses_with_its_reason_and_nothing_says_when_it_comes() {
 
 #[test]
 fn a_learner_crosses_with_its_reason_and_nothing_says_how_many_wait_and_when_the_first_comes() {
-    use shuhari_app::dto::ReviewReason;
+    use akone_app_lib::dto::ReviewReason;
     let scene = SessionScene::with_fixture(&{
         let mut fixture = AnkiFixture::review_deck();
         fixture
@@ -1526,18 +1526,18 @@ fn the_target_is_zero_or_at_least_a_first_day() {
 
 /// The indicator read while reviewing as Home's reading would be had it been read against no minimum, with `reason` the reason under no minimum: what a card put up at the same moment carries, when the two agree on the level.
 fn as_reviewing(
-    home: &shuhari_app::dto::Indicator,
-    reason: shuhari_app::dto::IndicatorReason,
-) -> shuhari_app::dto::Indicator {
-    shuhari_app::dto::Indicator {
-        minimum: shuhari_app::dto::IndicatorMinimum::Zero,
+    home: &akone_app_lib::dto::Indicator,
+    reason: akone_app_lib::dto::IndicatorReason,
+) -> akone_app_lib::dto::Indicator {
+    akone_app_lib::dto::Indicator {
+        minimum: akone_app_lib::dto::IndicatorMinimum::Zero,
         reason,
         ..home.clone()
     }
 }
 
 /// What Home reads of the indicator now.
-fn home_indicator(state: &AppState) -> shuhari_app::dto::Indicator {
+fn home_indicator(state: &AppState) -> akone_app_lib::dto::Indicator {
     match commands::status(state).unwrap().outlook {
         StatusOutlook::Ready { indicator, .. } | StatusOutlook::Nothing { indicator, .. } => {
             indicator
@@ -1548,7 +1548,7 @@ fn home_indicator(state: &AppState) -> shuhari_app::dto::Indicator {
 
 #[test]
 fn the_indicator_crosses_with_the_status_and_each_card_and_agrees_with_the_record() {
-    use shuhari_app::dto::{IndicatorLevel, IndicatorReference};
+    use akone_app_lib::dto::{IndicatorLevel, IndicatorReference};
     let scene = SessionScene::with_fixture(&AnkiFixture::review_deck_wide(40));
     let state = state_ready(&scene);
     scene.clock.step_set(0);
@@ -1567,13 +1567,13 @@ fn the_indicator_crosses_with_the_status_and_each_card_and_agrees_with_the_recor
     assert!(home.urgent_minutes >= 1.0 && home.caveat_long_range);
     assert!(matches!(
         home.efficiency,
-        shuhari_app::dto::IndicatorEfficiency::NotReady { .. }
+        akone_app_lib::dto::IndicatorEfficiency::NotReady { .. }
     ));
     // Every card urgent: work now, to start and while reviewing alike, for the same reason.
     let up = card(commands::review_next(&state).unwrap());
     assert!(matches!(
         home.reason,
-        shuhari_app::dto::IndicatorReason::WorkNow { urgent: true, .. }
+        akone_app_lib::dto::IndicatorReason::WorkNow { urgent: true, .. }
     ));
     assert_eq!(up.indicator, as_reviewing(&home, home.reason.clone()));
     grade_up(&state, 3);
@@ -1598,7 +1598,7 @@ fn the_indicator_crosses_with_the_status_and_each_card_and_agrees_with_the_recor
 #[test]
 fn nothing_due_carries_the_indicator_below_a_good_time_and_a_learner_back_soon_left_unfinished_beside_it()
  {
-    use shuhari_app::dto::IndicatorLevel;
+    use akone_app_lib::dto::IndicatorLevel;
     let scene = scene_learned_only();
     let state = state_ready(&scene);
     scene.clock.step_set(0);
@@ -1634,7 +1634,7 @@ fn nothing_due_carries_the_indicator_below_a_good_time_and_a_learner_back_soon_l
 
 #[test]
 fn below_a_good_time_the_scheduler_s_own_pick_puts_a_card_up_and_says_what_is_on_offer() {
-    use shuhari_app::dto::IndicatorLevel;
+    use akone_app_lib::dto::IndicatorLevel;
     // The plain review deck: below a good time, the learned card due and two new cards on offer.
     let scene = SessionScene::new();
     let state = state_ready(&scene);
@@ -1644,17 +1644,17 @@ fn below_a_good_time_the_scheduler_s_own_pick_puts_a_card_up_and_says_what_is_on
     assert_eq!((home.on_offer_cards, home.not_due_cards), (3, 0));
     // The card put up reads the same cards while reviewing: the due card and the new ones that fit are a good time, under the minimum though they are.
     let up = card(commands::review_next(&state).unwrap());
-    let shuhari_app::dto::IndicatorReason::BelowGood {
+    let akone_app_lib::dto::IndicatorReason::BelowGood {
         short,
-        new: shuhari_app::dto::IndicatorReasonNew::Short { minutes },
+        new: akone_app_lib::dto::IndicatorReasonNew::Short { minutes },
         ..
     } = &home.reason
     else {
         panic!("{:?}", home.reason)
     };
     assert_eq!(*minutes, home.new_fit_minutes);
-    let reviewing = shuhari_app::dto::IndicatorReason::GoodTime {
-        minimum: shuhari_app::dto::IndicatorMinimum::Zero,
+    let reviewing = akone_app_lib::dto::IndicatorReason::GoodTime {
+        minimum: akone_app_lib::dto::IndicatorMinimum::Zero,
         minimum_minutes: 0.0,
         due: Some(short.clone()),
         new_minutes: Some(home.new_fit_minutes),
@@ -1667,7 +1667,7 @@ fn below_a_good_time_the_scheduler_s_own_pick_puts_a_card_up_and_says_what_is_on
     };
     assert_eq!(
         up.indicator,
-        shuhari_app::dto::Indicator {
+        akone_app_lib::dto::Indicator {
             level: IndicatorLevel::GoodTime,
             ..as_reviewing(&home, reviewing)
         }
@@ -1677,7 +1677,7 @@ fn below_a_good_time_the_scheduler_s_own_pick_puts_a_card_up_and_says_what_is_on
 #[test]
 fn home_reads_the_indicator_to_start_each_card_while_reviewing_and_home_again_once_the_sitting_ends()
  {
-    use shuhari_app::dto::{IndicatorLevel, IndicatorMinimum};
+    use akone_app_lib::dto::{IndicatorLevel, IndicatorMinimum};
     let scene = scene_learned_only();
     let state = state_ready(&scene);
     scene.clock.step_set(0);
@@ -1718,7 +1718,7 @@ fn home_reads_the_indicator_to_start_each_card_while_reviewing_and_home_again_on
 
 #[test]
 fn a_card_not_yet_due_is_offered_when_nothing_else_is_and_crosses_with_its_reason() {
-    use shuhari_app::dto::ReviewReason;
+    use akone_app_lib::dto::ReviewReason;
     let scene = scene_learned_only();
     let state = state_ready(&scene);
     card(commands::review_next(&state).unwrap());
@@ -1760,9 +1760,9 @@ fn a_card_not_yet_due_is_offered_when_nothing_else_is_and_crosses_with_its_reaso
     );
     // Nothing but a card with no estimate: below a good time, to start and while reviewing alike.
     let reviewing = match &indicator.reason {
-        shuhari_app::dto::IndicatorReason::BelowGood { short, new, .. } => {
-            shuhari_app::dto::IndicatorReason::BelowGood {
-                minimum: shuhari_app::dto::IndicatorMinimum::Zero,
+        akone_app_lib::dto::IndicatorReason::BelowGood { short, new, .. } => {
+            akone_app_lib::dto::IndicatorReason::BelowGood {
+                minimum: akone_app_lib::dto::IndicatorMinimum::Zero,
                 minimum_minutes: 0.0,
                 short: short.clone(),
                 new: new.clone(),
@@ -1783,8 +1783,8 @@ fn a_card_not_yet_due_is_offered_when_nothing_else_is_and_crosses_with_its_reaso
 fn home_efficiency(
     state: &AppState,
 ) -> (
-    shuhari_app::dto::IndicatorEfficiency,
-    shuhari_app::dto::EfficiencyBuild,
+    akone_app_lib::dto::IndicatorEfficiency,
+    akone_app_lib::dto::EfficiencyBuild,
 ) {
     let status = commands::status(state).unwrap();
     let indicator = match status.outlook {
@@ -1826,8 +1826,8 @@ fn state_building(scene: &SessionScene, runner: EfficiencyRunner) -> AppState {
         Some(runner),
         fit_runner_unused(),
         false,
-        shuhari_app::sync_run::SyncAllowance::Allowed(
-            shuhari_app::sync_run::sync_remote_open_http(),
+        akone_app_lib::sync_run::SyncAllowance::Allowed(
+            akone_app_lib::sync_run::sync_remote_open_http(),
         ),
     )
     .unwrap();
@@ -1862,7 +1862,7 @@ fn reshow_gap_set(state: &AppState, reshow_gap_ms: i64) {
 
 #[test]
 fn home_starts_building_the_table_by_itself_and_again_after_a_change_of_settings() {
-    use shuhari_app::dto::{EfficiencyBuild, EfficiencyNotReadyWhy, IndicatorEfficiency};
+    use akone_app_lib::dto::{EfficiencyBuild, EfficiencyNotReadyWhy, IndicatorEfficiency};
     let scene = SessionScene::with_fixture(&AnkiFixture::review_deck_wide(40));
     let state = state_building(&scene, efficiency_runner_default());
     // Reading the status starts the build; it lands, and the estimate is ready.
@@ -1955,7 +1955,7 @@ impl RunnerScripted {
 
 #[test]
 fn a_table_out_of_date_is_built_again_and_a_failure_counts_against_the_settings_it_was_built_for() {
-    use shuhari_app::dto::{EfficiencyBuild, IndicatorEfficiency};
+    use akone_app_lib::dto::{EfficiencyBuild, IndicatorEfficiency};
     let scene = SessionScene::with_fixture(&AnkiFixture::review_deck_wide(40));
     let (script, runner) = RunnerScripted::new();
     let state = state_building(&scene, runner);
@@ -1996,7 +1996,7 @@ fn a_table_out_of_date_is_built_again_and_a_failure_counts_against_the_settings_
 
 #[test]
 fn a_build_that_panics_ends_as_failed_and_leaves_the_session_working() {
-    use shuhari_app::dto::EfficiencyBuild;
+    use akone_app_lib::dto::EfficiencyBuild;
     let scene = SessionScene::with_fixture(&AnkiFixture::review_deck_wide(40));
     let (script, runner) = RunnerScripted::new();
     let state = state_building(&scene, runner);
@@ -2437,7 +2437,7 @@ fn search(
     state: &AppState,
     query: &str,
     limit: u32,
-) -> Result<shuhari_app::dto::BrowseFound, ErrorReport> {
+) -> Result<akone_app_lib::dto::BrowseFound, ErrorReport> {
     commands::browse_search(
         state,
         BrowseSearchRequest {
@@ -2497,14 +2497,14 @@ fn browse_search_before_any_import_lists_nothing() {
 fn browse_search_refuses_a_limit_out_of_range() {
     let scene = SessionScene::new();
     let state = state_ready(&scene);
-    for limit in [0, shuhari_app::dto::BROWSE_LIMIT_MAX + 1] {
+    for limit in [0, akone_app_lib::dto::BROWSE_LIMIT_MAX + 1] {
         assert_eq!(
             error_of(search(&state, "", limit)).kind,
             ErrorKind::Internal
         );
     }
     assert_eq!(
-        search(&state, "", shuhari_app::dto::BROWSE_LIMIT_MAX)
+        search(&state, "", akone_app_lib::dto::BROWSE_LIMIT_MAX)
             .unwrap()
             .total,
         6
@@ -2643,7 +2643,7 @@ fn a_card_in_full_waits_for_a_text_index_built_off_the_lock_rather_than_build_it
 fn browse_search_refuses_a_query_longer_than_the_cap() {
     let scene = SessionScene::new();
     let state = state_ready(&scene);
-    let cap = shuhari_app::dto::BROWSE_QUERY_CHARS_MAX as usize;
+    let cap = akone_app_lib::dto::BROWSE_QUERY_CHARS_MAX as usize;
     // Counted in characters, not bytes.
     assert_eq!(search(&state, &"ğ".repeat(cap), 10).unwrap().total, 0);
     let refused = error_of(search(&state, &"ğ".repeat(cap + 1), 10));
@@ -2798,7 +2798,9 @@ fn stats_measure() {
         None,
         fit_runner_unused(),
         false,
-        shuhari_app::sync_run::SyncAllowance::Withheld(shuhari_app::dto::SyncOff::DevelopmentBuild),
+        akone_app_lib::sync_run::SyncAllowance::Withheld(
+            akone_app_lib::dto::SyncOff::DevelopmentBuild,
+        ),
     )
     .expect("the app state opens");
     let status = commands::status(&state).unwrap();

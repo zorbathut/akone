@@ -4851,7 +4851,7 @@ mod tests {
     const INDICATOR_REASON_CASES: &str =
         include_str!("../../app/src/test-support/indicator-reason-cases.json");
 
-    /// A reason as the app sends it (`shuhari_app::dto::IndicatorReason`), read back into the core's.
+    /// A reason as the app sends it (`akone_app_lib::dto::IndicatorReason`), read back into the core's.
     fn indicator_reason_from_json(json: &serde_json::Value) -> IndicatorReason {
         let number = |json: &serde_json::Value, key: &str| {
             json[key]
