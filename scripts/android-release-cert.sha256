@@ -1,0 +1,2 @@
+# The SHA-256 fingerprint of the release key's certificate, which `scripts/android-sign.sh` checks every signed APK against: one line, as keytool prints it (`keytool -list -v -keystore ~/.config/akone/android-release.p12`) or as apksigner does. The line below is a placeholder until the release key is set up (CLAUDE.md, "Releases"), and the script refuses to sign while it is there.
+PLACEHOLDER: the release key's certificate fingerprint goes here
