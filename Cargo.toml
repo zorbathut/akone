@@ -4,6 +4,10 @@ members = ["core", "cli", "sync", "server", "app/src-tauri"]
 # The research driver is built on its own, pinned to the fsrs-rs revision the backtest used.
 exclude = ["research/fsrs-driver"]
 
+# The one version of every crate, and so of the app and of what each program records in its events; `scripts/version-set.sh` changes it with the front end's.
+[workspace.package]
+version = "0.1.0"
+
 # Dependencies optimised in development builds: the model's arithmetic lives in fsrs-rs, and the session tests that build efficiency tables take about 60% of the time with it optimised. Our own crates stay unoptimised, for debugging.
 [profile.dev.package."*"]
 opt-level = 2

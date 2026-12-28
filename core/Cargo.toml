@@ -1,6 +1,6 @@
 [package]
 name = "akone-core"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 description = "Akone's storage, Anki import and (later) memory model; no UI, no wall clock, no fixed paths."
 license = "MIT"

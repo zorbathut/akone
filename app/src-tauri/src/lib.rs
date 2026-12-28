@@ -422,6 +422,18 @@ mod tests {
         );
     }
 
+    /// `tauri.conf.json` names no version of its own, so Tauri takes the crate's, the workspace's one version, which the core and the command-line tool record in events too. The Tauri CLI reads it the same way for the bundles' names and Android's `versionName` and `versionCode`.
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn the_app_s_version_is_the_crate_s() {
+        let context: tauri::Context<tauri::Wry> = tauri::generate_context!();
+        assert_eq!(context.config().version, None);
+        assert_eq!(
+            context.package_info().version.to_string(),
+            env!("CARGO_PKG_VERSION")
+        );
+    }
+
     #[test]
     fn a_self_driving_app_fits_by_itself_only_for_the_autofit_script() {
         assert!(fits_automatic_on(None));

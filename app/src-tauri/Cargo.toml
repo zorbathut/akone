@@ -1,6 +1,6 @@
 [package]
 name = "akone-app"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 description = "The Akone desktop app: a thin Tauri shell over the core."
 license = "MIT"
@@ -16,8 +16,8 @@ tauri-build = { version = "2.7.4", features = [] }
 
 [dependencies]
 chrono = "0.4.45"
-akone-core = { version = "0.1.0", path = "../../core", features = ["local-calendar"] }
-akone-sync = { version = "0.1.0", path = "../../sync" }
+akone-core = { path = "../../core", features = ["local-calendar"] }
+akone-sync = { path = "../../sync" }
 getrandom = "0.4.3"
 schemars = "1.2.3"
 serde = { version = "1.0.229", features = ["derive"] }
@@ -55,6 +55,6 @@ cairo-rs = { version = "0.18.5", features = ["png"] }
 webkit2gtk = { version = "=2.0.2", features = ["v2_40"] }
 
 [dev-dependencies]
-akone-core = { version = "0.1.0", path = "../../core", features = ["local-calendar", "test-support"] }
-akone-server = { version = "0.1.0", path = "../../server" }
+akone-core = { path = "../../core", features = ["local-calendar", "test-support"] }
+akone-server = { path = "../../server" }
 tempfile = "3.27.0"

@@ -1,6 +1,6 @@
 [package]
 name = "akone-sync"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 description = "Sync between Akone stores through a server: one round over a small remote interface, and its HTTP client."
 license = "MIT"
@@ -11,7 +11,7 @@ publish = false
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize"] }
 base64 = "0.23.1"
 chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc", "zeroize"] }
-akone-core = { version = "0.1.0", path = "../core" }
+akone-core = { path = "../core" }
 getrandom = "0.4.3"
 hex = "0.4.3"
 hmac = { version = "0.13.0", features = ["zeroize"] }
@@ -30,7 +30,7 @@ ureq = "3.4.2"
 zeroize = { version = "1.9.1", features = ["serde"] }
 
 [dev-dependencies]
-akone-core = { version = "0.1.0", path = "../core", features = ["test-support"] }
+akone-core = { path = "../core", features = ["test-support"] }
 # A TLS server with a certificate no public root signed, for the client to refuse; ring, as ureq uses, so no second crypto library is built.
 rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "ring"] }
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
