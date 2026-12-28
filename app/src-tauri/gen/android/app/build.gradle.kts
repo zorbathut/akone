@@ -41,15 +41,11 @@ android {
             }
         }
         getByName("release") {
+            // No R8: the release build has never run with it, and whatever Tauri's generated keep rules miss would fail only at runtime, on the path that needs it, to save a few MB a sideloaded app does not need.
+            isMinifyEnabled = false
             optimization {
-               enable = true
+               enable = false
             }
-            proguardFiles(
-                *fileTree(".") {
-                  include("**/*.pro")
-                  exclude("build/**")
-                }.files.toTypedArray()
-            )
         }
     }
     compileOptions {
