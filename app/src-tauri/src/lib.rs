@@ -15,6 +15,7 @@ mod log_file;
 mod logcat;
 pub mod media_scheme;
 pub mod model_fit_run;
+mod panic_hook;
 #[cfg(selfdrive)]
 pub mod selfdrive;
 mod stats;
@@ -246,6 +247,7 @@ pub fn run() {
     if !cfg!(debug_assertions) {
         log_file::log_file_redirect();
     }
+    panic_hook::panic_hook_install();
     // Before any variable is read: one under its name from before the rename, ignored, would open the real store.
     let env_checked =
         env_retired_check(std::env::vars_os().map(|(name, _)| name)).map_err(ErrorReport::from);
@@ -307,6 +309,7 @@ pub fn run() {
 #[tauri::mobile_entry_point]
 pub fn run_android() {
     let logcat = logcat::logcat_stdio_redirect();
+    panic_hook::panic_hook_install();
     // The offset the clock gives every event; without it the phone's local times cannot be checked.
     eprintln!(
         "akone: starting, version {}, build {}, the clock's UTC offset {} minutes",
