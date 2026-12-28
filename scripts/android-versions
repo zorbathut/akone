@@ -1,0 +1,4 @@
+# The Android toolchain the app is built with, as data: android-env.sh, the release workflow and android-sign.sh read these lines (key=value, nothing else), and never source the file. A change here is a change to every Android build.
+ndk=28.2.13676358
+build-tools=36.1.0
+platform=android-37.0

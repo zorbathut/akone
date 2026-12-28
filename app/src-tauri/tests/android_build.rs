@@ -64,3 +64,40 @@ fn the_build_script_exports_the_build_id_the_programs_read() {
         );
     }
 }
+
+/// The toolchain pins (`scripts/android-versions`), as the scripts and the release workflow read them: `key=value` lines and comments, nothing else.
+fn android_versions() -> std::collections::BTreeMap<String, String> {
+    let text = std::fs::read_to_string(repo().join("scripts/android-versions")).unwrap();
+    text.lines()
+        .filter(|line| !line.starts_with('#'))
+        .map(|line| {
+            let (key, value) = line
+                .split_once('=')
+                .unwrap_or_else(|| panic!("not key=value: {line:?}"));
+            (key.to_string(), value.to_string())
+        })
+        .collect()
+}
+
+#[test]
+fn the_pinned_platform_is_the_one_gradle_compiles_against() {
+    let versions = android_versions();
+    assert_eq!(
+        versions.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["build-tools", "ndk", "platform"]
+    );
+    let level = versions["platform"]
+        .strip_prefix("android-")
+        .unwrap()
+        .split('.')
+        .next()
+        .unwrap();
+    let gradle = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("gen/android/app/build.gradle.kts"),
+    )
+    .unwrap();
+    assert!(
+        gradle.contains(&format!("compileSdk = {level}\n")),
+        "{gradle}"
+    );
+}
