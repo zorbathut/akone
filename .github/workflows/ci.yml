@@ -4,12 +4,15 @@ on:
   push:
     branches: [dev]
   pull_request:
+  # The release workflow runs it first.
+  workflow_call:
 
 permissions:
   contents: read
 
+# Named apart from the release workflow's group, since a called workflow's `github.workflow` is its caller's; and by event, so that a release run by hand is not cancelled by a push to its branch, nor the push's run by it.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -17,26 +20,32 @@ env:
   # Debug info is not needed to run the tests and would take much of the runner's disk.
   CARGO_PROFILE_DEV_DEBUG: 0
 
+# Caches are saved only from dev, so that runs elsewhere (pull requests, a release's tag, which runs this too) never evict dev's.
 jobs:
   rust:
     name: Rust workspace
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       # Pinned, so that a new release's lints do not turn CI red without a change here.
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12-10
         with:
           toolchain: 1.96.1
           components: clippy, rustfmt
       - run: cargo fmt --all --check
       # What Tauri needs to build on Linux.
       - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev
-      - uses: Swatinem/rust-cache@v2
-      - uses: actions/setup-node@v5
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/dev' }}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
-          cache: npm
+          # setup-node cannot restore without saving, so its cache is dev's alone.
+          cache: ${{ github.ref == 'refs/heads/dev' && 'npm' || '' }}
           cache-dependency-path: app/package-lock.json
       # The app's crate embeds the built front end, so it must exist before cargo compiles it.
       - name: Build the front end
@@ -52,9 +61,11 @@ jobs:
     # The tests write many small stores; even on a Dev Drive they run several times slower than on Linux.
     timeout-minutes: 150
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       # Build output and the tests' temporary stores on a Dev Drive (ReFS, no real-time antivirus scan), which the C: drive's scanning otherwise slows many times over.
-      - uses: samypr100/setup-dev-drive@v4
+      - uses: samypr100/setup-dev-drive@562171fe8df7401fdf582d766cd3b6ab80d5b1a0 # v4.1.0
         with:
           drive-size: 30GB
           env-mapping: |
@@ -62,19 +73,21 @@ jobs:
             TMP,{{ DEV_DRIVE }}/tmp
             TEMP,{{ DEV_DRIVE }}/tmp
       - run: New-Item -ItemType Directory -Force -Path "$env:TMP"
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12-10
         with:
           toolchain: 1.96.1
           components: clippy
       # Saved even when a run fails: without it a failing job rebuilds everything each time.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: ". -> ${{ env.CARGO_TARGET_DIR }}"
           cache-on-failure: true
-      - uses: actions/setup-node@v5
+          save-if: ${{ github.ref == 'refs/heads/dev' }}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
-          cache: npm
+          # setup-node cannot restore without saving, so its cache is dev's alone.
+          cache: ${{ github.ref == 'refs/heads/dev' && 'npm' || '' }}
           cache-dependency-path: app/package-lock.json
       # The app's crate embeds the built front end, so it must exist before cargo compiles it.
       - name: Build the front end
@@ -96,11 +109,14 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
-          cache: npm
+          # setup-node cannot restore without saving, so its cache is dev's alone.
+          cache: ${{ github.ref == 'refs/heads/dev' && 'npm' || '' }}
           cache-dependency-path: app/package-lock.json
       - run: npm ci
       - run: npm run check
@@ -114,17 +130,21 @@ jobs:
       run:
         working-directory: research
     steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@master
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12-10
         with:
           toolchain: 1.96.1
           components: clippy, rustfmt
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: research/fsrs-driver
-      - uses: astral-sh/setup-uv@v6
+          save-if: ${{ github.ref == 'refs/heads/dev' }}
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           python-version: "3.13"
+          save-cache: ${{ github.ref == 'refs/heads/dev' }}
       # The driver is not in the workspace, so the Rust job does not cover it.
       - run: cargo fmt --check --manifest-path fsrs-driver/Cargo.toml
       - run: cargo clippy --release --all-targets --manifest-path fsrs-driver/Cargo.toml --locked -- -D warnings

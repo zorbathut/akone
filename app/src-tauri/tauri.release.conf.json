@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "active": true,
+    "linux": { "appimage": { "bundleMediaFramework": true } },
+    "windows": { "nsis": { "installMode": "currentUser" } }
+  }
+}

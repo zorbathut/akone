@@ -23,8 +23,8 @@ fn option_env_names(dir: &Path, found: &mut Vec<(PathBuf, String)>) {
     }
 }
 
-#[test]
-fn the_build_script_exports_the_build_id_the_programs_read() {
+/// The one `*_BUILD_ID` variable the Android build script exports.
+fn build_id_exported() -> String {
     let script = std::fs::read_to_string(repo().join("scripts/android-build.sh")).unwrap();
     let exported: Vec<&str> = script
         .lines()
@@ -34,6 +34,12 @@ fn the_build_script_exports_the_build_id_the_programs_read() {
         .filter(|name| name.ends_with("_BUILD_ID"))
         .collect();
     assert_eq!(exported.len(), 1, "{exported:?}");
+    exported[0].to_string()
+}
+
+#[test]
+fn the_build_script_exports_the_build_id_the_programs_read() {
+    let exported = build_id_exported();
     let mut found = Vec::new();
     for dir in [
         "core/src",
@@ -49,7 +55,7 @@ fn the_build_script_exports_the_build_id_the_programs_read() {
         .map(|(_, name)| name.as_str())
         .filter(|name| name.ends_with("_BUILD_ID"))
         .collect();
-    assert_eq!(read, BTreeSet::from([exported[0]]), "{found:?}");
+    assert_eq!(read, BTreeSet::from([exported.as_str()]), "{found:?}");
     // Each program that writes events reads it: the core's own client, the command-line tool and the app.
     for file in [
         "core/src/event.rs",
@@ -59,10 +65,36 @@ fn the_build_script_exports_the_build_id_the_programs_read() {
         assert!(
             found
                 .iter()
-                .any(|(path, name)| path.ends_with(file) && name == exported[0]),
+                .any(|(path, name)| path.ends_with(file) && *name == exported),
             "{file}"
         );
     }
+}
+
+/// A release the workflow builds names itself `<platform>-release-<commit>`, by the variable the programs read, once for each platform it builds (CLAUDE.md, "Releases").
+#[test]
+fn the_release_workflow_names_each_build_by_the_release_rule() {
+    let workflow = std::fs::read_to_string(repo().join(".github/workflows/release.yml")).unwrap();
+    let name = build_id_exported();
+    assert_eq!(
+        workflow.matches("_BUILD_ID=").count(),
+        3,
+        "a build id set other than by the rule"
+    );
+    let mut set: Vec<&str> = workflow
+        .lines()
+        .filter_map(|line| line.split_once(&format!("echo \"{name}=")))
+        .map(|(_, value)| value.split_once('"').unwrap().0)
+        .collect();
+    set.sort();
+    assert_eq!(
+        set,
+        [
+            "android-release-${GITHUB_SHA::12}",
+            "linux-release-${GITHUB_SHA::12}",
+            "windows-release-${GITHUB_SHA::12}"
+        ]
+    );
 }
 
 /// The toolchain pins (`scripts/android-versions`), as the scripts and the release workflow read them: `key=value` lines and comments, nothing else.

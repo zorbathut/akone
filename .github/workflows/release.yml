@@ -1,0 +1,333 @@
+name: Release
+
+# Builds the release packages into a draft GitHub Release from a tag vX.Y.Z: the Linux AppImage, the Windows installer, and the Android APK unsigned, which `scripts/android-sign.sh` signs on the owner's machine. It signs nothing and holds no secrets. Run by hand (workflow_dispatch) on any branch, it builds and checks everything as for a tag and publishes nothing. See CLAUDE.md, "Releases".
+#
+# The build jobs restore no caches, so that nothing another run wrote goes into a package; and their checkouts keep no token.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      # From a tag, every file must hold the tag's version; run by hand, the files must agree with one another.
+      - id: check
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          expected=""
+          if [ -n "$TAG" ]; then
+            if [[ "$TAG" != v* ]]; then
+              echo "the tag $TAG is not vX.Y.Z" >&2
+              exit 1
+            fi
+            expected=${TAG#v}
+          fi
+          version=$(scripts/version-set.sh --check "$expected")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  # The tests again in a release build: the paths only a release build takes (the real data directory's default, sync always allowed) never run under `debug_assertions`.
+  release-tests:
+    name: App tests (release build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12-10
+        with:
+          toolchain: 1.96.1
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+      - name: Build the front end
+        working-directory: app
+        run: npm ci && npm run build
+      - run: cargo test --release -p akone-app --locked --no-fail-fast
+
+  linux:
+    name: AppImage
+    needs: version
+    # The oldest runner, so that the AppImage runs on systems with an older glibc than the one it was built on.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12-10
+        with:
+          toolchain: 1.96.1
+      # What Tauri needs to build on Linux, the GStreamer plugins the AppImage carries for card audio, and patchelf, which linuxdeploy's GStreamer plugin needs. Only base and good, which are LGPL: linuxdeploy bundles every plugin installed, and libav would bring Ubuntu's FFmpeg, built with GPL parts, so AAC and M4A do not play in the AppImage.
+      - run: >-
+          sudo apt-get update && sudo apt-get install -y
+          libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev file patchelf
+          gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+      - working-directory: app
+        run: npm ci
+      - name: Name the build
+        run: echo "AKONE_BUILD_ID=linux-release-${GITHUB_SHA::12}" >> "$GITHUB_ENV"
+      - name: Build the AppImage
+        working-directory: app
+        env:
+          # linuxdeploy is itself an AppImage, which needs FUSE unless it unpacks itself.
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: npx tauri build --config src-tauri/tauri.release.conf.json --bundles appimage -- --locked
+      # Every GStreamer plugin it carries comes from GStreamer's core, base or good sources, and no FFmpeg library came with one.
+      - name: Check the AppImage
+        run: |
+          set -euo pipefail
+          git diff --exit-code
+          appimage=$(echo target/release/bundle/appimage/*.AppImage)
+          test -f "$appimage"
+          (cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE/$appimage" --appimage-extract >/dev/null)
+          root="$RUNNER_TEMP/squashfs-root"
+          for plugin in "$root"/usr/lib/gstreamer-1.0/*.so; do
+            package=$(dpkg -S "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/$(basename "$plugin")" | cut -d: -f1)
+            source=$(dpkg-query -W -f='${source:Package}' "$package")
+            case "$source" in
+              gstreamer1.0 | gst-plugins-base1.0 | gst-plugins-good1.0) ;;
+              *)
+                echo "$plugin is from $source, not GStreamer's LGPL core, base or good" >&2
+                exit 1
+                ;;
+            esac
+          done
+          if find "$root" -name 'libavcodec*' -o -name 'libavformat*' -o -name 'libavutil*' -o -name 'libswscale*' -o -name 'libswresample*' -o -name 'libpostproc*' | grep .; then
+            echo "the AppImage carries FFmpeg" >&2
+            exit 1
+          fi
+          mkdir dist
+          cp "$appimage" "dist/akone-$VERSION-linux-x86_64.AppImage"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-linux
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  windows:
+    name: Windows installer
+    needs: version
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12-10
+        with:
+          toolchain: 1.96.1
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+      - working-directory: app
+        run: npm ci
+      - name: Name the build
+        shell: bash
+        run: echo "AKONE_BUILD_ID=windows-release-${GITHUB_SHA::12}" >> "$GITHUB_ENV"
+      - name: Build the installer
+        working-directory: app
+        shell: bash
+        run: npx tauri build --config src-tauri/tauri.release.conf.json --bundles nsis -- --locked
+      - name: Check the installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code
+          installer=$(echo target/release/bundle/nsis/*-setup.exe)
+          test -f "$installer"
+          mkdir dist
+          cp "$installer" "dist/akone-$VERSION-windows-x86_64-setup.exe"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-windows
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  android:
+    name: Android APK (unsigned)
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12-10
+        with:
+          toolchain: 1.96.1
+          targets: aarch64-linux-android
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+      # The versions pinned in scripts/android-versions, read as data, into the runner's SDK.
+      - name: Install the Android toolchain
+        run: |
+          set -euo pipefail
+          pin() { sed -n "s/^$1=//p" scripts/android-versions; }
+          ndk=$(pin ndk) build_tools=$(pin build-tools) platform=$(pin platform)
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          # `yes` ends on SIGPIPE once sdkmanager stops reading, which pipefail would count as a failure.
+          (yes || true) | "$sdkmanager" --licenses >/dev/null
+          "$sdkmanager" --install "ndk;$ndk" "build-tools;$build_tools" "platforms;$platform" >/dev/null
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$ndk" >> "$GITHUB_ENV"
+          echo "BUILD_TOOLS=$ANDROID_HOME/build-tools/$build_tools" >> "$GITHUB_ENV"
+      - working-directory: app
+        run: npm ci
+      - name: Name the build
+        run: echo "AKONE_BUILD_ID=android-release-${GITHUB_SHA::12}" >> "$GITHUB_ENV"
+      # The Android build runs cargo from Gradle, which takes no `--locked`: a lock that would need changing is refused here instead.
+      - run: cargo metadata --locked --format-version 1 >/dev/null
+      - name: Build the APK
+        working-directory: app
+        run: npx tauri android build --apk --target aarch64
+      # Unsigned, 16 KB aligned for the phones that need it (the sign script checks it again), and the release app at the tag's version.
+      - name: Check the APK
+        run: |
+          set -euo pipefail
+          git diff --exit-code
+          apk=app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
+          if "$BUILD_TOOLS/apksigner" verify "$apk" >/dev/null 2>&1; then
+            echo "$apk is signed" >&2
+            exit 1
+          fi
+          "$BUILD_TOOLS/zipalign" -c -P 16 -v 4 "$apk" >/dev/null
+          badging=$("$BUILD_TOOLS/aapt2" dump badging "$apk")
+          head -n 1 <<<"$badging"
+          grep -q "^package: name='org.akoneacademy.app' versionCode='[0-9]*' versionName='$VERSION'" <<<"$badging"
+          if grep -q "application-debuggable" <<<"$badging"; then
+            echo "$apk is debuggable" >&2
+            exit 1
+          fi
+          mkdir dist
+          cp "$apk" "dist/akone-$VERSION-android-aarch64-unsigned.apk"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-android
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  # Everything the release gets, with SHA256SUMS, as one artifact: run by hand, this is the end.
+  packages:
+    name: Packages
+    needs: [version, ci, release-tests, linux, windows, android]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: dist
+      - name: Sum the packages
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          diff <(ls) <(printf '%s\n' "akone-$VERSION-android-aarch64-unsigned.apk" "akone-$VERSION-linux-x86_64.AppImage" "akone-$VERSION-windows-x86_64-setup.exe" | LC_ALL=C sort)
+          LC_ALL=C sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  # The only job that can write to the repository, and it runs no code from it: it creates the tag's draft release or adds to it, never to a published one.
+  release:
+    name: Draft release
+    # A run by hand on a tag is a dry run too.
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [version, packages]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+      - name: Create or update the draft
+        run: |
+          set -euo pipefail
+          # The tag must still name the commit this run built: one moved since would get another commit's packages.
+          ref=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.type + " " + .object.sha')
+          read -r type sha <<<"$ref"
+          if [ "$type" = tag ]; then
+            sha=$(gh api "repos/$GH_REPO/git/tags/$sha" --jq .object.sha)
+          fi
+          if [ "$sha" != "$GITHUB_SHA" ]; then
+            echo "the tag $TAG now names $sha, not $GITHUB_SHA, which this run built" >&2
+            exit 1
+          fi
+          # Listed rather than viewed, so that a failure of gh is not taken for no release yet.
+          drafts=$(gh release list --limit 1000 --json tagName,isDraft --jq ".[] | select(.tagName == \"$TAG\") | .isDraft")
+          if [ "$(grep -c . <<<"$drafts")" -gt 1 ]; then
+            echo "more than one release for $TAG" >&2
+            exit 1
+          fi
+          if [ -n "$drafts" ]; then
+            if [ "$drafts" != true ]; then
+              echo "the release $TAG is published; it is not changed" >&2
+              exit 1
+            fi
+            # Uploading again would put the unsigned APK and its SHA256SUMS back beside the signed one.
+            assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+            if grep -qx "akone-$VERSION-android-aarch64.apk" <<<"$assets"; then
+              echo "the draft $TAG already holds the signed APK; delete it from the draft to build again" >&2
+              exit 1
+            fi
+          else
+            gh release create "$TAG" --draft --verify-tag --title "Akone $VERSION" --notes "Built by the Release workflow from $GITHUB_SHA. The Android APK is unsigned until scripts/android-sign.sh signs it on the owner's machine."
+          fi
+          gh release upload "$TAG" dist/* --clobber
