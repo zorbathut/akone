@@ -27,7 +27,7 @@ There are *certainly* many missing features. Issues reporting them are appreciat
 | `server/` | `akone-server`, the sync server. `server/README.md` covers deployment and what the operator can see. |
 | `research/` | The Python backtest package, its Rust FSRS driver, and frozen model parameters. |
 | `corpus/` | Indexes of the reference material: papers, datasets, other SRS projects. The material itself is not in this repository. |
-| `scripts/` | Android build scripts and a self-drive sync test. |
+| `scripts/` | Android build and release scripts, and the self-drive tests. |
 
 ## Building and testing
 
@@ -50,6 +50,7 @@ cargo test
 ```
 
 `.github/workflows/ci.yml` runs all of this, with clippy, rustfmt and the research tests, on every push to `dev` and every pull request.
+`.github/workflows/release.yml` builds the release packages (an AppImage, a Windows installer and an Android APK) from a version tag; `CLAUDE.md` ("Releases") has how.
 
 The research package, from `research/` (with [uv](https://docs.astral.sh/uv/)):
 
@@ -83,4 +84,4 @@ A release build uses `AKONE_DATA_DIR` if it is set and otherwise `$XDG_DATA_HOME
 
 ## License
 
-MIT; see `LICENSE`. The Gradle wrapper files under `app/src-tauri/gen/android/` are Gradle's, under the Apache License 2.0.
+MIT; see `LICENSE`. The Gradle wrapper files under `app/src-tauri/gen/android/` are Gradle's, under the Apache License 2.0. The Linux AppImage also carries, for card audio, GStreamer and its base and good plugins, under the LGPL (version 2.1 or later); their source is that of the Ubuntu 22.04 packages the AppImage is built from.
