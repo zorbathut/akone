@@ -54,11 +54,8 @@ mod tests {
             })
             .count();
         assert!(frames > 1, "{stderr}");
-        // Windows names frames only from a PDB, which the tests' build (`CARGO_PROFILE_DEV_DEBUG=0` in CI) does not make.
+        // The hook's own frame, which inlining cannot remove: it is called through a pointer. Windows names frames only from a PDB, which the tests' build (`CARGO_PROFILE_DEV_DEBUG=0` in CI) does not make.
         #[cfg(unix)]
-        assert!(
-            backtrace.contains("a_panic_prints_its_message_and_a_backtrace"),
-            "{stderr}"
-        );
+        assert!(backtrace.contains("panic_hook_install"), "{stderr}");
     }
 }
