@@ -425,12 +425,15 @@ mod tests {
         );
     }
 
-    /// `tauri.conf.json` names no version of its own, so Tauri takes the crate's, the workspace's one version, which the core and the command-line tool record in events too. The Tauri CLI reads it the same way for the bundles' names and Android's `versionName` and `versionCode`.
+    /// `tauri.conf.json` takes its version from the front end's `package.json`, which `scripts/version-set.sh` keeps equal to the workspace's one version (the version the core and the command-line tool record in events too). It names a file rather than leaving the version out: without one the Tauri CLI falls back to the crate's version for the desktop bundles but gives the Android build `1.0` and `versionCode` 1, which the release workflow's first dry run found.
     #[cfg(not(target_os = "android"))]
     #[test]
     fn the_app_s_version_is_the_crate_s() {
         let context: tauri::Context<tauri::Wry> = tauri::generate_context!();
-        assert_eq!(context.config().version, None);
+        assert_eq!(
+            context.config().version.as_deref(),
+            Some(env!("CARGO_PKG_VERSION"))
+        );
         assert_eq!(
             context.package_info().version.to_string(),
             env!("CARGO_PKG_VERSION")
