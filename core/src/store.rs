@@ -46,6 +46,7 @@ use crate::event::{
 use crate::event_ledger::{
     EventLater, EventLedger, EventNotInForce, event_appended_sorts_after, events_fold_order,
 };
+use crate::file_rename::{file_rename, file_temp_persist};
 use crate::media::{MediaImported, media_blob_path, media_dir_of, media_import};
 use crate::store_event::{
     EVENT_SCHEMA, EVENT_SCHEMA_ORIGIN_ADD, EventRecord, EventWire, event_append, event_by_id,
@@ -177,13 +178,7 @@ pub(crate) fn file_persist_unsynced(
     target: &Path,
     replace: bool,
 ) -> Result<(), Error> {
-    let result = if replace {
-        temp.persist(target)
-    } else {
-        temp.persist_noclobber(target)
-    };
-    result.map_err(|error| io_error(target)(error.error))?;
-    Ok(())
+    file_temp_persist(temp, target, replace).map_err(io_error(target))
 }
 
 pub(crate) fn file_sha256(path: &Path) -> Result<String, Error> {
@@ -502,12 +497,12 @@ fn log_retired_rename(paths: &StorePaths) -> Result<(), Error> {
         }
     }
     for (companion, to) in &moves {
-        std::fs::rename(companion, to).map_err(io_error(companion))?;
+        file_rename(companion, to).map_err(io_error(companion))?;
     }
     if !moves.is_empty() {
         dir_sync(&paths.dir)?;
     }
-    std::fs::rename(from, &paths.log).map_err(io_error(from))?;
+    file_rename(from, &paths.log).map_err(io_error(from))?;
     dir_sync(&paths.dir)
 }
 

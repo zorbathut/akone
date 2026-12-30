@@ -3,6 +3,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 
+use akone_core::file_rename::file_temp_persist;
 use akone_core::store::StorePaths;
 use serde::{Deserialize, Serialize};
 
@@ -206,8 +207,14 @@ pub fn sync_config_write(paths: &StorePaths, config: &SyncConfig) -> Result<(), 
     text.push('\n');
     temp.write_all(text.as_bytes()).map_err(io)?;
     temp.as_file().sync_all().map_err(io)?;
-    temp.persist(sync_config_path(paths))
-        .map_err(|error| io(error.error))?;
+    file_temp_persist(temp.into_temp_path(), &sync_config_path(paths), true).map_err(|error| {
+        SyncError::Config {
+            detail: format!(
+                "writing {}: renaming it into place: {error}",
+                sync_config_path(paths).display()
+            ),
+        }
+    })?;
     Ok(())
 }
 

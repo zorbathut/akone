@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
+use akone_core::file_rename::file_temp_persist;
 use akone_sync::crypt::{
     CRYPT_ACCOUNT_SALT_LEN, CRYPT_KEY_CHECK_LEN, blob_id, blob_id_valid, bytes_equal_constant_time,
     salt_fake,
@@ -1068,13 +1069,13 @@ async fn blob_put(
             .set_modified(blob::today_start())
             .map_err(Failure::internal)?;
         temp.as_file().sync_all().map_err(Failure::internal)?;
-        match temp.persist_noclobber(&target) {
-            Ok(_) => Ok(StatusCode::CREATED),
+        match file_temp_persist(temp.into_temp_path(), &target, false) {
+            Ok(()) => Ok(StatusCode::CREATED),
             // Stored meanwhile by another request; its id is its content.
-            Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
                 Ok(StatusCode::NO_CONTENT)
             }
-            Err(error) => Err(Failure::internal(error.error)),
+            Err(error) => Err(Failure::internal(error)),
         }
     })
     .await

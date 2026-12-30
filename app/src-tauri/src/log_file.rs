@@ -7,6 +7,8 @@
 use std::fs::File;
 use std::path::Path;
 
+use akone_core::file_rename::file_rename;
+
 /// The logs' folder under the user's Local AppData.
 #[cfg(windows)]
 pub const LOG_DIR: &str = "akone-logs";
@@ -30,7 +32,7 @@ pub fn log_file_open(
     let current = dir.join(LOG_FILE);
     let rotated = match std::fs::metadata(&current) {
         Ok(metadata) if metadata.len() > rotate_over => {
-            std::fs::rename(&current, dir.join(LOG_FILE_PREVIOUS)).err()
+            file_rename(&current, &dir.join(LOG_FILE_PREVIOUS)).err()
         }
         Ok(_) => None,
         // The first run.

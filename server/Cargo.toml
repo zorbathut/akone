@@ -11,6 +11,8 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "json
 base64 = "0.23.1"
 clap = { version = "4.6.7", features = ["derive"] }
 akone-sync = { path = "../sync" }
+# Renames into place (`file_rename`), which the sync crate builds on already.
+akone-core = { path = "../core" }
 # Setup codes, generations and mailbox ids are drawn from the operating system, so no random-number crate.
 getrandom = "0.4.3"
 # The connections are served with hyper directly, for the timeouts and the cap axum::serve does not offer.

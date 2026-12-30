@@ -196,3 +196,26 @@ fn removing_the_settings_leaves_the_store_and_says_whether_there_were_any() {
     assert!(paths.log.exists());
     assert!(!sync_config_remove(&paths).unwrap());
 }
+
+/// A reader holding `sync.json` open while it is written again, as Home's polling of the sync state can on another thread: on Windows the rename onto it may be refused while the handle is open, and is then tried again until it is let through. Elsewhere nothing holds it off, and the test shows only that the write still succeeds.
+#[test]
+fn settings_are_written_again_while_a_reader_holds_them_open() {
+    let root = tempfile::tempdir().unwrap();
+    let data = root.path().join("data");
+    let paths = StorePaths::new(&data);
+    drop(store_open(&data));
+    sync_config_write(
+        &paths,
+        &config("https://sync.example.org", "phone").unwrap(),
+    )
+    .unwrap();
+    let held = std::fs::File::open(sync_config_path(&paths)).unwrap();
+    let reader = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        drop(held);
+    });
+    let again = config("https://sync.example.org", "laptop").unwrap();
+    sync_config_write(&paths, &again).unwrap();
+    reader.join().unwrap();
+    assert_eq!(sync_config_read(&paths).unwrap(), again);
+}
